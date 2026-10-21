@@ -7618,8 +7618,10 @@ Assistant::do_ElasticDeformation(const GenerationParameters &p,
       const dc::ElasticDeformation::BorderReplication  borderMode = p.elastic2BorderMode;
       const dc::ElasticDeformation::Interpolation interpolation = p.elastic2Interpolation;
 
+      //B: was transform(), the method 1: alphaAffine was drawn and written
+      // in the XML, but never applied
       QImage imgN;
-      imgN = dc::ElasticDeformation::transform(recto, alpha, sigma, borderMode, interpolation);
+      imgN = dc::ElasticDeformation::transform2(recto, alpha, sigma, alphaAffine, borderMode, interpolation);
 
       const QString prefixFilename = imageBasename + "ElasticDeformation_2_" + QString::number(i);
       const QString filename = prefixFilename + ".png";
