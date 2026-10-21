@@ -1749,6 +1749,13 @@ DocCreator::synthetiseImage()
                                 tr("Tesseract could not be initialized for the language %1 with the data of %2.")
                                   .arg(lang, tessdataParentDir));
         }
+        //B: with no symbol found, an empty dialog was shown, whose controls
+        // worked on an empty current letter
+        else if (!ocrDialog.hasSymbols()) {
+          QMessageBox::warning(this, tr("OCR"),
+                               tr("Tesseract found no symbol in the image, for the language %1.")
+                                 .arg(lang));
+        }
         else if (ocrDialog.exec()) { // Font extraction
 
           const QString fontName = ocrDialog.saveFont();
@@ -1912,6 +1919,11 @@ DocCreator::fontExtraction()
         QMessageBox::critical(this, tr("OCR"),
                               tr("Tesseract could not be initialized for the language %1 with the data of %2.")
                                 .arg(lang, tessdataParentDir));
+      }
+      else if (!ocrDialog.hasSymbols()) { //B: cf above
+        QMessageBox::warning(this, tr("OCR"),
+                             tr("Tesseract found no symbol in the image, for the language %1.")
+                               .arg(lang));
       }
       else if (ocrDialog.exec()) {
         const QString fontName = ocrDialog.saveFont();

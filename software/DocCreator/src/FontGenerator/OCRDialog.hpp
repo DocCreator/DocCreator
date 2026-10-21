@@ -29,6 +29,8 @@ public:
 
   //return false when tesseract could not be initialized
   bool init(const QImage &ori, const QImage &bin);
+  //false when tesseract found no symbol, or all of them were deleted
+  bool hasSymbols() const { return ! m_font.empty(); }
   void setOriginalImage(const QImage &img);
   void setBinarizedImage(const QImage &img);
   const QImage getResultImage() const { return m_originalImg; }

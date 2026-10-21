@@ -1117,6 +1117,13 @@ OCRDialog::on_maxSymbol_valueChanged(int arg1)
 void
 OCRDialog::rebinarizeCurrentLetter()
 {
+  //B: with no symbol, found or left, the rectangle of the current letter
+  // was empty: cv::cvtColor() threw on the empty thumbnail, and nothing
+  // caught it in the slot of the "smoothed" box or of the binarization.
+  if (m_font.empty() || m_currentLetter.rect.empty()) {
+    return;
+  }
+
   // Re-binarize the image of the current symbol
   cv::Mat thumb = Convertor::getCvMat(m_originalImg);
   thumb = thumb(m_currentLetter.rect);
