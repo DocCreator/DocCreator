@@ -402,13 +402,16 @@ namespace dc {
 
       int p_minX, p_maxX, p_minY, p_maxY;
       computeBoundingBox(matPattern, p_minX, p_maxX, p_minY, p_maxY);
+      //B: was also p_maxX == 0 || p_maxY == 0, which refused a pattern whose
+      // black pixels are all in its first column or row. INT_MAX, given to
+      // the four when there is no black pixel, is the only sentinel.
+      if (p_minX == INT_MAX) {
+	return std::nullopt;
+      }
       const int p_width = p_maxX - p_minX + 1;
       const int p_height = p_maxY - p_minY + 1;
 
       if (p_width > width || p_height > height) {
-	return std::nullopt;
-      }
-      if (p_minX == INT_MAX || p_maxX == 0 || p_minY == INT_MAX || p_maxY == 0) {
 	return std::nullopt;
       }
 
@@ -432,10 +435,13 @@ namespace dc {
       const int y1 = maxY + 1 - p_mat.rows;
       const int x1 = maxX + 1 - p_mat.cols;
 
-      for (int y = minY; y < y1; ++y) {
+      //B: was y < y1 and x < x1: the last position, where the pattern ends
+      // on the border of the CC, was never tested, and a pattern as high
+      // or as wide as the CC never fitted
+      for (int y = minY; y <= y1; ++y) {
 	assert(y < matBin.rows);
 
-	for (int x = minX; x < x1; ++x) {
+	for (int x = minX; x <= x1; ++x) {
 	  assert(x < matBin.cols);
 
 	  //ROI
