@@ -12,6 +12,13 @@ namespace dc {
     if (_mode == dc::BlurFilter::Mode::COMPLETE) {
       finalImg = dc::BlurFilter::blur(_original, _method, _kernelSize);
     }
+    else if (_pattern.isNull()) {
+      //B: the pattern is read from the blur images folder, and is null when
+      // it is missing: the empty pattern made OpenCV throw, and the
+      // application ended. The preview of the dialog left the image as is;
+      // nothing is applied.
+      return QImage();
+    }
     else {
       finalImg = applyPattern(_original, _pattern, _method, _kernelSize);
     }
@@ -29,6 +36,11 @@ namespace dc {
 		 Method method,
 		 int kernelSize)
     {
+      //B: binarizeOTSU() threw on the empty cv::Mat of a null pattern
+      if (pattern.isNull()) {
+	return originalImg;
+      }
+
       cv::Mat originalMat = Convertor::getCvMat(originalImg);
       cv::Mat patternMat = Convertor::getCvMat(pattern);
 

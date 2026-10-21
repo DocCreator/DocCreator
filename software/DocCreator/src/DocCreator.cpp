@@ -1083,7 +1083,24 @@ DocCreator::applyBlurFilter()
             &changer,
             SLOT(changeBackGroundImage(QImage)));
 
-    deg.apply();
+    //B: an exception of the degradation went through this slot, and
+    // terminated the program: the document was lost.
+    QImage out;
+    try {
+      out = deg.apply();
+    }
+    catch (const std::exception &e) {
+      QMessageBox::critical(this, tr("Blur"),
+                            tr("Unable to apply the blur: %1")
+                              .arg(QString::fromLocal8Bit(e.what())));
+      return;
+    }
+    if (out.isNull()) {
+      QMessageBox::warning(this, tr("Blur"),
+                           tr("Unable to apply the blur: there is no blur "
+                              "pattern. The patterns are read from %1.")
+                             .arg(BlurFilterDialog::getBlurPatternsPath()));
+    }
   }
 }
 

@@ -743,6 +743,13 @@ BlurFilterDialog::modeChanged(int mode)
     ui->exampleButton->setVisible(false);
     _originalLabel->setPixmap(QPixmap::fromImage(_originalImgSmall));
     _blurredLabel->setPixmap(QPixmap::fromImage(_blurredImgSmall));
+
+    //B: the first pattern is only read from the blur images folder: when it
+    // could not be, the area mode had no pattern until a function was
+    // chosen. It is made from the current function.
+    if (_patternImg.isNull()) {
+      updatePatterns();
+    }
   }
 
   if (!_originalImgSmall.isNull()) {
