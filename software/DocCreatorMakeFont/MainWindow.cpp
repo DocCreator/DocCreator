@@ -605,6 +605,22 @@ getLeftRight(const QImage &img,
   rightLine = (maxX * 100)/(qreal)w;
 }
 
+/*
+  @return the baseline of a character image of height @a height, on which
+  the text is drawn at the ascent of @a fontMetrics, as a percentage of the
+  height from its top, as DocCreator reads it.
+  B: was 100, the bottom of the image: DocCreator then raised every
+  character by the descent of the font, and descenders sat on the line.
+*/
+static
+qreal
+getBaseLine(const QFontMetrics &fontMetrics, int height)
+{
+  if (height <= 0)
+    return 100;
+  return qBound(qreal(0), (fontMetrics.ascent() * 100) / (qreal)height, qreal(100));
+}
+
 static
 int
 saveCharactersFromFont(const RangeVector &rv,
@@ -652,7 +668,7 @@ saveCharactersFromFont(const RangeVector &rv,
 	  p.drawText(0, fontMetrics.ascent(), QString(c));
 
 	  qreal upLine = 0;
-	  qreal baseLine = 100;
+	  qreal baseLine = getBaseLine(fontMetrics, height);
 	  qreal leftLine = 0;
 	  qreal rightLine = 100;
 	  if (updateLeftRight) {
@@ -707,7 +723,7 @@ saveCharactersFromFont(const RangeVector &rv,
 	  p.drawText(0, fontMetrics.ascent(), QString(c));
 
 	  qreal upLine = 0;
-	  qreal baseLine = 100;
+	  qreal baseLine = getBaseLine(fontMetrics, height);
 	  qreal leftLine = 0;
 	  qreal rightLine = 100;
 	  if (updateLeftRight) {
@@ -737,7 +753,7 @@ saveCharactersFromFont(const RangeVector &rv,
       spaceImg.fill(qRgba(0, 0, 0, 0));
       Models::CharacterData *chd = new Models::CharacterData(spaceImg, 0);
       qreal upLine = 0;
-      qreal baseLine = 100; //TODO
+      qreal baseLine = getBaseLine(fontMetrics, space_height);
       qreal leftLine = 0;
       qreal rightLine = 100; //TODO
 
