@@ -382,6 +382,20 @@ namespace dc {
       }
     }
 
+    /*
+      @return the size of a pattern of size @a patternSize once resized by
+      @a size, as addHole() does: @a size pixels are added to its width
+      and to its height, unless that would leave none.
+    */
+    static cv::Size
+    resizedPatternSize(const cv::Size &patternSize, int size)
+    {
+      if (size != 0 && patternSize.width + size > 0 && patternSize.height + size > 0) {
+	return cv::Size(patternSize.width + size, patternSize.height + size);
+      }
+      return patternSize;
+    }
+
     cv::Mat
     addHole(const cv::Mat &img,
 	    const cv::Mat &holePattern,
@@ -428,10 +442,9 @@ namespace dc {
       }
 
       //B:TODO: remove this "size" parameter 
-      if (size != 0 && matPattern.cols + size > 0 && matPattern.rows + size > 0) {
-	resize(matPattern,
-	       matPattern,
-	       cv::Size(matPattern.cols + size, matPattern.rows + size));
+      const cv::Size resizedSize = resizedPatternSize(matPattern.size(), size);
+      if (resizedSize != matPattern.size()) {
+	resize(matPattern, matPattern, resizedSize);
       }
 
       assert(matPattern.type() == CV_8UC1);
@@ -605,8 +618,12 @@ namespace dc {
       require8UC134(img, "img", func);
       require8UC134(holePattern, "holePattern", func);
 
+      //B: the position was drawn for holePattern.size(), but addHole()
+      // resizes the pattern by size: with a negative size, a border or a
+      // corner hole was inside the page, away from its border, and with a
+      // positive one mostly outside it.
       const cv::Point pos = getRandomPosition(img.size(),
-					      holePattern.size(),
+					      resizedPatternSize(holePattern.size(), size),
 					      type,
 					      ratioOutside,
 					      side,

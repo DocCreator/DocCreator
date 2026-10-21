@@ -358,3 +358,34 @@ TEST_CASE( "Testing HoleDegradation shadow border" )
     REQUIRE( countPixelsOfColor<uchar>(out, 200) == RING + INSIDE );
   }
 }
+
+/*
+  addHoleAtRandom() drew the position for the pattern before its resizing
+  by size: a border hole of a smaller pattern was inside the page, away
+  from its border, and of a larger one mostly outside.
+*/
+TEST_CASE( "Testing HoleDegradation addHoleAtRandom with a size" )
+{
+  using namespace dc::HoleDegradation;
+
+  const cv::Mat img(300, 400, CV_8UC3, cv::Scalar(255, 255, 255));
+  const cv::Vec3b color(10, 20, 30);
+  const cv::Scalar colorS(10, 20, 30, 255);
+  //all black: the whole pattern is the hole. 100x60 for the top border,
+  //60x100 turned to the right border
+  const cv::Mat pattern(60, 100, CV_8UC1, cv::Scalar(0));
+
+  for (const int size : {-40, 40}) {
+    for (uint32_t seed = 1; seed <= 10; ++seed) {
+      INFO( "size=" << size << " seed=" << seed );
+      //no part outside the image: the hole ends on the right border
+      const cv::Mat out = addHoleAtRandom(img, pattern, size, HoleType::BORDER, 0.f,
+					  HoleSide::BORDER_RIGHT, colorS,
+					  cv::Mat(), 0, 0.1f, seed);
+      const cv::Rect b = boxOfColor(out, color);
+      REQUIRE( b.x + b.width == img.cols );
+      //at most the one column getRandomPosition() allows outside
+      REQUIRE( b.width >= 60 + size - 1 );
+    }
+  }
+}
