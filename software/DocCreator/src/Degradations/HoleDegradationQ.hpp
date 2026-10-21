@@ -9,9 +9,9 @@
 namespace dc {
   namespace HoleDegradation {
 
-    extern FRAMEWORK_EXPORT QImage addHole(const QImage &imgOriginal, const QImage &holePattern, QPoint pos, int size, HoleType type, HoleSide side, const QColor &color, const QImage &pageBelow=QImage(), int width=0, float intensity=1000);
+    extern FRAMEWORK_EXPORT QImage addHole(const QImage &imgOriginal, const QImage &holePattern, QPoint pos, int size, HoleType type, HoleSide side, const QColor &color, const QImage &pageBelow=QImage(), int width=0, float intensity=0.1f);
 
-    extern FRAMEWORK_EXPORT QImage addHoleAtRandom(const QImage &imgOriginal, const QImage &holePattern, float ratioOutside, int size, HoleType type, HoleSide side, const QColor &color, const QImage &pageBelow=QImage(), int width=0, float intensity=1000);
+    extern FRAMEWORK_EXPORT QImage addHoleAtRandom(const QImage &imgOriginal, const QImage &holePattern, float ratioOutside, int size, HoleType type, HoleSide side, const QColor &color, const QImage &pageBelow=QImage(), int width=0, float intensity=0.1f);
     
 
   } //namespace HoleDegradation
@@ -28,7 +28,7 @@ namespace dc {
 			      dc::HoleDegradation::HoleSide side,
 			      const QColor &color,
 			      const QImage &pageBelow=QImage(),
-			      int width=0, float intensity=1000,
+			      int width=0, float intensity=0.1f,
 			      QObject *parent =0) :
       DocumentDegradation(parent), _pattern(holePattern), _pos(pos), _size(size), _type(type), _side(side), _width(width), _intensity(intensity), _color(color), _pageBelow(pageBelow), _original(original)
     {}

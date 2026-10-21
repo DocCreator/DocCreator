@@ -497,6 +497,14 @@ namespace dc {
 		      HoleSide side,
 		      std::optional<uint32_t> seed)
     {
+      //B: ratioOutside was not checked: a NaN reached the static_cast<int>
+      // below, which is undefined, and a value above 1 put the hole
+      // entirely outside the image
+      if (type != HoleType::CENTER) {
+	requireInRange(ratioOutside, 0., 1., "ratioOutside",
+		       "dc::HoleDegradation::getRandomPosition");
+      }
+
       //B: we want to draw xOrigin in [startX, endX] and yOrigin in [startY, endY]
       
       int startX = 0;

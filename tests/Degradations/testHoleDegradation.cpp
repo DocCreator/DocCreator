@@ -1,4 +1,6 @@
 #include <iostream>
+#include <limits>
+#include <stdexcept>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -357,6 +359,39 @@ TEST_CASE( "Testing HoleDegradation shadow border" )
     const cv::Mat out = addHole(img, pattern, cv::Point(0, 0), 0, HoleType::CENTER, HoleSide::BORDER_TOP, color, cv::Mat(), 0, .5f);
     REQUIRE( countPixelsOfColor<uchar>(out, 200) == RING + INSIDE );
   }
+
+  SECTION("addHoleAtRandom darkens by default, as addHole does")
+  {
+    //B: its default intensity was 1000: the edge was white
+    //The default intensity cannot be given with a seed, which comes after
+    //it: the position is random. A top left corner hole with nothing
+    //outside is at x and y in {-1, 0}: the whole hole is in the image.
+    const cv::Mat img(30, 30, CV_8UC1, cv::Scalar(255));
+    for (int i = 0; i < 10; ++i) {
+      const cv::Mat out = addHoleAtRandom(img, pattern, 0, HoleType::CORNER, 0.f, HoleSide::CORNER_TOPLEFT, color, cv::Mat(), 2);
+      REQUIRE( countPixelsOfColor<uchar>(out, 20) == RING ); //200 * 0.1
+      REQUIRE( countPixelsOfColor<uchar>(out, 200) == INSIDE );
+    }
+  }
+}
+
+TEST_CASE( "Testing HoleDegradation ratioOutside is in [0; 1]" )
+{
+  using namespace dc::HoleDegradation;
+
+  const cv::Size imgSize(100, 80);
+  const cv::Size holeSize(20, 10);
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+
+  for (const float ratio : {-0.1f, 1.5f, nan}) {
+    INFO( "ratioOutside=" << ratio );
+    REQUIRE_THROWS_AS( (void)getRandomPosition(imgSize, holeSize, HoleType::BORDER, ratio, HoleSide::BORDER_TOP, 1), std::invalid_argument );
+    REQUIRE_THROWS_AS( (void)getRandomPosition(imgSize, holeSize, HoleType::CORNER, ratio, HoleSide::CORNER_TOPLEFT, 1), std::invalid_argument );
+    //not used for a center hole
+    REQUIRE_NOTHROW( (void)getRandomPosition(imgSize, holeSize, HoleType::CENTER, ratio, HoleSide::BORDER_TOP, 1) );
+  }
+  REQUIRE_NOTHROW( (void)getRandomPosition(imgSize, holeSize, HoleType::BORDER, 0.f, HoleSide::BORDER_TOP, 1) );
+  REQUIRE_NOTHROW( (void)getRandomPosition(imgSize, holeSize, HoleType::BORDER, 1.f, HoleSide::BORDER_TOP, 1) );
 }
 
 /*

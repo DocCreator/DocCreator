@@ -93,7 +93,9 @@ namespace dc {
       @param type  whether the hole is in the middle of the page, on a
       border or in a corner.
       @param ratioOutside  part, in [0; 1], of the pattern that may be
-      outside the image: 0.6 means 60 % of it. Not used for a center hole.
+      outside the image: 0.6 means 60 % of it. Not used for a center hole;
+      for the others, a std::invalid_argument exception is thrown if it is
+      not in [0; 1].
       @param side  border or corner of the hole. Not used for a center hole.
       @param seed  seed of the random generator. If not provided, a
       non-reproducible seed is used. Two calls with the same seed and the
@@ -126,7 +128,8 @@ namespace dc {
       @param type  whether the hole is in the middle of the page, on a
       border or in a corner.
       @param ratioOutside  part, in [0; 1], of the pattern that may be
-      outside the image. Not used for a center hole.
+      outside the image. Not used for a center hole; for the others, a
+      std::invalid_argument exception is thrown if it is not in [0; 1].
       @param side  border or corner of the hole, for a border or a corner
       hole; not used for a center hole. Border patterns are drawn for the top
       border, and corner patterns for the top left corner: they are turned
@@ -148,7 +151,7 @@ namespace dc {
       same arguments give the same result.
       @return the image with the hole, of the type and size of @a img.
      */
-    [[nodiscard]] extern FRAMEWORK_EXPORT cv::Mat addHoleAtRandom(const cv::Mat &img, const cv::Mat &holePattern, int size, HoleType type, float ratioOutside, HoleSide side, const cv::Scalar &color = cv::Scalar(0, 0, 0, 255), const cv::Mat &belowImg=cv::Mat(), int shadowBorderWidth=0, float shadowBorderIntensity=1000.f, std::optional<uint32_t> seed = std::nullopt);
+    [[nodiscard]] extern FRAMEWORK_EXPORT cv::Mat addHoleAtRandom(const cv::Mat &img, const cv::Mat &holePattern, int size, HoleType type, float ratioOutside, HoleSide side, const cv::Scalar &color = cv::Scalar(0, 0, 0, 255), const cv::Mat &belowImg=cv::Mat(), int shadowBorderWidth=0, float shadowBorderIntensity=0.1f, std::optional<uint32_t> seed = std::nullopt);
 
 
     
