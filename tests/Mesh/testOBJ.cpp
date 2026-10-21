@@ -86,4 +86,19 @@ TEST_CASE( "Testing readOBJ" )
     REQUIRE_FALSE( readOBJ(filename, mesh) );
     REQUIRE_FALSE( mesh.isValid() );
   }
+
+  SECTION("a face line with no index is refused")
+  {
+    //std::string(line, 2) threw std::out_of_range on the line "f"
+    const std::string filename = writeFile(
+      "tmp_testOBJ_bare_f.obj",
+      std::string(VERTICES) +
+      "f 1 2 3\n"
+      "f\n");
+    Mesh mesh;
+    bool ok = true;
+    REQUIRE_NOTHROW( ok = readOBJ(filename, mesh) );
+    REQUIRE_FALSE( ok );
+    REQUIRE_FALSE( mesh.isValid() );
+  }
 }

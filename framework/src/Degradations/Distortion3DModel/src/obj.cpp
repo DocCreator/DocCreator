@@ -68,6 +68,18 @@ isOBJFile(const std::string &filename)
   return firstPass(in, numVertices, numTexCoords, numNormals, numFaces, line);
 }
 
+/*
+  @return the values of @a line, after its two-character tag ("v ", "vt",
+  "vn" or "f ").
+  B: was std::string(line, 2), which threw std::out_of_range on the line
+  "f", and nothing caught it.
+*/
+static std::string
+values(const std::string &line)
+{
+  return line.size() > 2 ? line.substr(2) : std::string();
+}
+
 bool
 readOBJ(const std::string &filename, Mesh &mesh)
 {
@@ -173,7 +185,7 @@ readOBJ(const std::string &filename, Mesh &mesh)
         if (line[1] == ' ') { //vertice
 
           ss.clear();
-          ss.str(std::string(line, 2));
+          ss.str(values(line));
           assert(vi < mesh.numVertices());
           ss >> mesh.vertices[3 * vi + 0];
           ss >> mesh.vertices[3 * vi + 1];
@@ -192,7 +204,7 @@ readOBJ(const std::string &filename, Mesh &mesh)
 
         } else if (line[1] == 't') { //texcoord
           ss.clear();
-          ss.str(std::string(line, 2));
+          ss.str(values(line));
           assert(ti < numTexCoords);
           ss >> texCoords[2 * ti + 0];
           ss >> texCoords[2 * ti + 1];
@@ -205,7 +217,7 @@ readOBJ(const std::string &filename, Mesh &mesh)
           }
         } else if (line[1] == 'n') { //normal
           ss.clear();
-          ss.str(std::string(line, 2));
+          ss.str(values(line));
           assert(ni < numNormals);
           ss >> normals[3 * ni + 0];
           ss >> normals[3 * ni + 1];
@@ -244,7 +256,7 @@ readOBJ(const std::string &filename, Mesh &mesh)
         }
 
         ss.clear();
-        ss.str(std::string(line, 2));
+        ss.str(values(line));
 
         //std::cerr<<"DEBUG ss.str()=+"<<ss.str()<<"+  ss.good()="<<ss.good()<<" ss.bad()="<<ss.bad()<<"\n";
 
@@ -257,6 +269,7 @@ readOBJ(const std::string &filename, Mesh &mesh)
           if (ss.fail() || ss.bad()) {
             std::cerr << "OBJ: parse error for vertex in faces\n";
             std::cerr << "line: " << line << "\n";
+            mesh.clear(); //as for the other errors
             return false;
           }
           ind -= 1; //indices start from 1 in OBJ format
