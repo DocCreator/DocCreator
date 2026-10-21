@@ -97,13 +97,27 @@ makeOpenGLImage(const cv::Mat &m)
 }
 
 
+/*
+  B: m_window, the light, the material and the texture matrices were only
+  assigned in the body, after the returns that leave the renderer invalid:
+  if glfwInit() failed, the destructor gave the indeterminate m_window to
+  glfwDestroyWindow(). They are all initialized here.
+*/
 GLRenderer::GLRenderer(int width, int height) : 
+  m_window(nullptr),
   m_camera(),
   m_camPhy(DEFAULT_CAMERA_PHY),
   m_camTheta(DEFAULT_CAMERA_THETA),
   m_camDist(DEFAULT_CAMERA_DIST),
   m_camLookAt(Eigen::Vector3f::Zero()),
   m_camFov(DEFAULT_CAMERA_FOV),
+  m_lightPos(DEFAULT_LIGHT_X, DEFAULT_LIGHT_Y, DEFAULT_LIGHT_Z, 1),
+  m_ambient(Eigen::Vector3f::Constant(DEFAULT_AMBIENT)),
+  m_diffuse(Eigen::Vector3f::Constant(DEFAULT_DIFFUSE)),
+  m_specular(Eigen::Vector3f::Constant(DEFAULT_SPECULAR)),
+  m_specularExponent(DEFAULT_SPECULAR_EXPONENT),
+  m_useTexture(false),
+  m_texMat(Eigen::Matrix3f::Identity()),
   m_object(nullptr),
   m_meshGL(nullptr),
   m_program(),
@@ -122,6 +136,7 @@ GLRenderer::GLRenderer(int width, int height) :
   m_backgroundSamplerId(0),
   m_backgroundMinFilter(GL_NEAREST),
   m_backgroundMagFilter(GL_NEAREST),
+  m_backgroundTexMat(Eigen::Matrix3f::Identity()),
   m_channels(3)
 {
   if (ms_initialized == 0) {
@@ -223,23 +238,6 @@ GLRenderer::GLRenderer(int width, int height) :
   assert (glGetError () == GL_NO_ERROR);
 
   
-  //B:TODO: initialization list 
-  
-  m_lightPos(0) = DEFAULT_LIGHT_X;
-  m_lightPos(1) = DEFAULT_LIGHT_Y;
-  m_lightPos(2) = DEFAULT_LIGHT_Z;
-  m_lightPos(3) = 1;
-  m_ambient = Eigen::Vector3f::Constant(DEFAULT_AMBIENT);
-  m_diffuse = Eigen::Vector3f::Constant(DEFAULT_DIFFUSE);
-  m_specular = Eigen::Vector3f::Constant(DEFAULT_SPECULAR);
-  m_specularExponent = DEFAULT_SPECULAR_EXPONENT;
-  
-  m_useTexture = false;
-  m_texMat = Eigen::Matrix3f::Identity();
-
-  m_backgroundTexMat = Eigen::Matrix3f::Identity();
-
-  assert (glGetError () == GL_NO_ERROR);
 
   initializeGL();
 
@@ -259,7 +257,10 @@ GLRenderer::~GLRenderer()
   delete m_backgroundMeshGL;
 
   //B: the constructor may have given up half way, so only undo what was done.
-  glfwDestroyWindow(m_window); //a no-op for a null window
+  if (m_window) {
+    //GLFW reports an error when it was not initialized, even for a null window
+    glfwDestroyWindow(m_window);
+  }
 
   if (m_glfwInitialized) {
     assert(ms_initialized > 0);
