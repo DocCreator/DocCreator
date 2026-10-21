@@ -388,6 +388,63 @@ TEST_CASE( "Testing a corrupt XML font file" )
 	       writeOF(QStringLiteral("tmp_corrupt_format255.of"), 4, 4,
 		       255, 16)) == nullptr );
   }
+
+  const auto writeXml = [](const QString &filename, const QByteArray &xml) {
+    QFile file(filename);
+    REQUIRE( file.open(QFile::WriteOnly | QFile::Truncate) );
+    file.write(xml);
+    file.close();
+    return filename;
+  };
+  const QByteArray letterB =
+    "  <letter char=\"b\">\n"
+    "    <anchor><upLine>0</upLine><baseLine>100</baseLine>"
+    "<leftLine>0</leftLine><rightLine>100</rightLine></anchor>\n"
+    "    <picture id=\"0\">\n"
+    "      <imageData>\n"
+    "        <width>1</width><height>1</height><format>5</format>"
+    "<data>4278190335</data>\n" //opaque blue, QImage::Format_ARGB32
+    "      </imageData>\n"
+    "    </picture>\n"
+    "  </letter>\n";
+
+  SECTION("a picture without image data does not take the next letter")
+  {
+    //B: the image of a picture was read up to the next </imageData>, where
+    // ever it was: the one of the letter after, which was lost
+    const QString filename = writeXml(QStringLiteral("tmp_corrupt_nodata.of"),
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+      "<font name=\"corrupt\">\n"
+      "  <letter char=\"a\">\n"
+      "    <picture id=\"0\"/>\n"
+      "  </letter>\n"
+      + letterB +
+      "</font>\n");
+    Models::Font *font = IOManager::FontFileManager::fontFromXml(filename);
+    REQUIRE( font != nullptr );
+    //a has no image, and is not in the font; b is, with its own image
+    REQUIRE( font->getCharacter(QStringLiteral("a")) == nullptr );
+    const Models::Character *b = font->getCharacter(QStringLiteral("b"));
+    REQUIRE( b != nullptr );
+    REQUIRE( b->getCharacterDataCount() == 1 );
+    REQUIRE( b->getCharacterData(0)->getImage().pixel(0, 0) == 4278190335u );
+    delete font;
+  }
+
+  SECTION("a truncated file is refused")
+  {
+    //B: the reader stopped at the error, and the letters read before it
+    // made a font, silently missing the others
+    const QByteArray full =
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+      "<font name=\"truncated\">\n" + letterB +
+      QByteArray(letterB).replace("char=\"b\"", "char=\"c\"") +
+      "</font>\n";
+    //cut in the middle of the second letter
+    const QString filename = writeXml(QStringLiteral("tmp_corrupt_truncated.of"),
+				      full.left(full.size() - letterB.size() / 2));
+    REQUIRE( IOManager::FontFileManager::fontFromXml(filename) == nullptr );
+  }
 }
 
 /*

@@ -111,6 +111,16 @@ FontFileManager::fontFromXml(const QString &filepath)
 
   file.close();
 
+  //B: an error (a truncated or malformed file) stopped the reading, and the
+  // letters read before it made a font, silently missing the others
+  if (reader.hasError()) {
+    std::cerr << "Error: invalid font file: " << filepath.toStdString()
+              << ": " << reader.errorString().toStdString() << " (line "
+              << reader.lineNumber() << ")\n";
+    delete font;
+    return nullptr;
+  }
+
   if (font->getCharacters().empty()) {
     delete font;
     return nullptr;
@@ -418,8 +428,14 @@ FontFileManager::characterDataFromXml(QXmlStreamReader &reader)
   const int id =
     reader.attributes().value(QStringLiteral("id")).toString().toInt();
 
+  /*
+    B: the image was read up to the next </imageData>, wherever it was: for
+    a <picture> without <imageData>, the one of the letter after, which was
+    lost. The reading stops at the end of the picture too.
+  */
   while (!(reader.tokenType() == QXmlStreamReader::EndElement &&
-           reader.name() == QLatin1String("imageData")) &&
+           (reader.name() == QLatin1String("imageData") ||
+            reader.name() == QLatin1String("picture"))) &&
          !reader.atEnd()) {
     QXmlStreamReader::TokenType token = reader.readNext();
     if (token == QXmlStreamReader::StartElement) {
