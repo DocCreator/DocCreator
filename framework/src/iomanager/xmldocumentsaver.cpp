@@ -43,6 +43,12 @@ XMLDocumentSaver::~XMLDocumentSaver()
   delete _writer;
 }
 
+bool
+XMLDocumentSaver::hasError() const
+{
+  return _writer != nullptr && _writer->hasError();
+}
+
 void
 XMLDocumentSaver::createNewDocumentOutput()
 {

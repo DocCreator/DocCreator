@@ -16,6 +16,13 @@ public:
 
   void createNewDocumentOutput() override;
 
+  /*
+    @return whether the output could not be written as it is: a character
+    that XML cannot hold (a control character, a lone surrogate...) is
+    left out of it.
+  */
+  bool hasError() const;
+
   void buildStartDocument() override;
 
   void buildEndDocument() override;

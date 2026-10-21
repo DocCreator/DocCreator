@@ -95,6 +95,17 @@ DocumentFileManager::documentToXml(Doc::Document *document,
   DocumentSaverDirector docSaverDirector(&docSaver);
   docSaverDirector.constructDocumentOutput();
 
+  /*
+    B: a character that XML cannot hold was written as display="", and the
+    save reported a success: the character was lost at the next loading.
+    The save fails, before the file is opened: it is left as it was.
+  */
+  if (docSaver.hasError()) {
+    qWarning() << "DocumentFileManager: unable to write" << filepath
+               << ": the document holds a character that XML cannot hold";
+    return false;
+  }
+
   QString documentOutput = docSaverDirector.getDocumentOutput();
 
   QFile file(filepath);

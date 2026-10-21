@@ -490,6 +490,39 @@ TEST_CASE( "Testing the text export of a document" )
 }
 
 /*
+  A character that XML cannot hold (a control character, a lone
+  surrogate...) was written as display="", and documentToXml() reported a
+  success: the character was lost at the next loading.
+*/
+TEST_CASE( "Testing the XML save of a character XML cannot hold" )
+{
+  Doc::Document document;
+  auto *style = new Doc::DocStyle(QStringLiteral("default"), QStringLiteral("defaultFont"));
+  document.addStyle(style);
+  const QString filename = QStringLiteral("tmp_doc_invalid_char.xml");
+  {
+    QFile file(filename);
+    REQUIRE( file.open(QFile::WriteOnly | QFile::Truncate) );
+    file.write("previous");
+  }
+
+  SECTION("a valid document, as a control")
+  {
+    document.add(paragraphOf(document, style, QStringLiteral("ab")));
+    REQUIRE( IOManager::DocumentFileManager::documentToXml(&document, filename) );
+  }
+
+  SECTION("the save fails, and the file is left as it was")
+  {
+    document.add(paragraphOf(document, style, QStringLiteral("a") + QChar(0x0001) + QStringLiteral("b")));
+    REQUIRE_FALSE( IOManager::DocumentFileManager::documentToXml(&document, filename) );
+    REQUIRE( readText(filename) == QStringLiteral("previous") );
+  }
+
+  QFile::remove(filename);
+}
+
+/*
   The saver wrote the name of each style as its font: the font of a style
   whose name differs from its font was lost on a round trip. The two
   successive saves of the round trip test above agreed, both wrong.
