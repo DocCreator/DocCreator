@@ -83,6 +83,40 @@ testLeftBorder(int imageType)
   }
 }
 
+/*
+  The patterns have white margins: their black part only was searched in
+  the components, but the whole pattern was copied from there. When the
+  only place found was near the bottom of the image, the copy read past
+  its end (seen with AddressSanitizer).
+*/
+static
+cv::Mat
+makeBottomBorderImage(int imageType)
+{
+  cv::Mat img(60, 300, imageType, cv::Scalar::all(255));
+  for (int k = 0; k < 10; ++k) {
+    const int x = 8 + 28 * k;
+    //a stem, and a block touching the bottom border
+    img(cv::Rect(x + 5, 20, 1, 40)).setTo(cv::Scalar::all(0));
+    img(cv::Rect(x, 44, 12, 16)).setTo(cv::Scalar::all(0));
+  }
+  return img;
+}
+
+static
+void
+testBottomBorder(int imageType)
+{
+  const cv::Mat img = makeBottomBorderImage(imageType);
+  for (uint32_t seed = 0; seed < 50; ++seed) {
+    INFO( "seed=" << seed );
+    cv::Mat out;
+    REQUIRE_NOTHROW( out = dc::PhantomCharacter::phantomCharacter(img, 1.f, PHANTOM_PATTERNS_PATH, seed) );
+    REQUIRE( out.type() == imageType );
+    REQUIRE( out.size() == img.size() );
+  }
+}
+
 static
 cv::Mat
 makeTextImage(int imageType)
@@ -123,6 +157,13 @@ TEST_CASE( "Testing PhantomCharacter" )
     testLeftBorder(CV_8UC1);
     testLeftBorder(CV_8UC3);
     testLeftBorder(CV_8UC4);
+  }
+
+  SECTION("Testing PhantomCharacter near the bottom border of the image")
+  {
+    testBottomBorder(CV_8UC1);
+    testBottomBorder(CV_8UC3);
+    testBottomBorder(CV_8UC4);
   }
 
   SECTION("Testing PhantomCharacter changes a text, reproducibly")

@@ -6,6 +6,7 @@
 #include <cmath> //sqrt
 #include <ctime> //time
 #include <iostream>
+#include <optional>
 #include <opencv2/imgproc/imgproc.hpp>
 #include <opencv2/highgui/highgui.hpp>
 
@@ -373,19 +374,20 @@ namespace dc {
       return true;
     }
 
-    static const cv::Point INVALID_POINT(-1, -1);
-
     /**
        Check if connected component @a charToTest from binary image @a matBin contains the pattern @a matPattern.
 
        @minX, @a maxX, @a minY, @a maxY is the (axis-aligned) bounding box of CC @a charToTest
 
-       @return position of found pattern, or INVALID_POINT otherwise.
+       @return position in @a matBin of the top-left corner of the whole
+       @a matPattern (not of its black part), or nothing if the pattern
+       does not fit. The position may be outside @a matBin, as the white
+       margins of the pattern are not checked.
 
        @Warning we check only the (axis-aligned) bounding box of the CC and not the CC itself !
     */
     static
-    cv::Point
+    std::optional<cv::Point>
     contains(const cv::Mat &matBin,
 	     const CC & /*charToTest*/,
 	     int minX,
@@ -404,10 +406,10 @@ namespace dc {
       const int p_height = p_maxY - p_minY + 1;
 
       if (p_width > width || p_height > height) {
-	return INVALID_POINT;
+	return std::nullopt;
       }
       if (p_minX == INT_MAX || p_maxX == 0 || p_minY == INT_MAX || p_maxY == 0) {
-	return INVALID_POINT;
+	return std::nullopt;
       }
 
       assert(p_minX + p_width <= matPattern.cols);
@@ -442,19 +444,24 @@ namespace dc {
 	  cv::Mat bin_mat = matBin(cv::Rect(x, y, p_width, p_height));
 
 	  if (checkIncluded(p_mat, bin_mat)) {
-	    return cv::Point(x, y);
+	    //B: was (x, y), the position of the black part p_mat only, but
+	    // transferPattern() copies the whole matPattern from there: the
+	    // copy was shifted by (p_minX, p_minY) from the region checked,
+	    // and read past the end of the image when the region was near
+	    // its bottom or right border.
+	    return cv::Point(x - p_minX, y - p_minY);
 	  }
 	}
       }
 
-      return INVALID_POINT;
+      return std::nullopt;
     }
 
     /**
        Check if connected component @a charToTest from binary image @a matBin contains the pattern @a matPattern.
 
     */
-    static cv::Point
+    static std::optional<cv::Point>
     contains(const cv::Mat &matBin, const CC &charToTest, const cv::Mat &matPattern)
     {
       int minX, maxX, minY, maxY;
@@ -613,6 +620,28 @@ namespace dc {
       return r;
     }
 
+    /*
+      Part of @a pattern, in pattern coordinates, that can be copied from
+      @a srcPoint to @a dstPoint in @a output: both the source and the
+      destination must be in @a output.
+      B: was clipped against the destination only.
+    */
+    static cv::Rect
+    transferRange(const cv::Mat &pattern,
+		  const cv::Point dstPoint,
+		  const cv::Point srcPoint,
+		  const cv::Mat &output)
+    {
+      const int x0 = std::max({0, -dstPoint.x, -srcPoint.x});
+      const int y0 = std::max({0, -dstPoint.y, -srcPoint.y});
+      const int x1 = std::min({pattern.cols, output.cols - dstPoint.x, output.cols - srcPoint.x});
+      const int y1 = std::min({pattern.rows, output.rows - dstPoint.y, output.rows - srcPoint.y});
+      if (x0 >= x1 || y0 >= y1) {
+	return cv::Rect();
+      }
+      return cv::Rect(x0, y0, x1 - x0, y1 - y0);
+    }
+
     template <typename V>
     void
     transferPattern(const cv::Mat &pattern,
@@ -639,10 +668,9 @@ namespace dc {
       assert(pattern.type() == CV_8UC1);
       constexpr uchar BLACK_PATTERN = 0;
 
-      const int p_w = std::min(pattern.cols, output.cols - dstPoint.x);
-      const int p_h = std::min(pattern.rows, output.rows - dstPoint.y);
+      const cv::Rect r = transferRange(pattern, dstPoint, srcPoint, output);
 
-      for (int y = 0; y < p_h; ++y) {
+      for (int y = r.y; y < r.y + r.height; ++y) {
 	assert(dstPoint.y + y >= 0 && dstPoint.y + y < output.rows);
 	assert(srcPoint.y + y >= 0 && srcPoint.y + y < output.rows);
 #ifdef SAVE_DEGRADATIONS_IMAGE
@@ -656,7 +684,7 @@ namespace dc {
 	V *dg = degrads.ptr<V>(dstPoint.y + y);
 #endif //SAVE_DEGRADATIONS_IMAGE
 
-	for (int x = 0; x < p_w; ++x) {
+	for (int x = r.x; x < r.x + r.width; ++x) {
 	  assert(dstPoint.x + x >= 0 && dstPoint.x + x < output.cols);
 	  assert(srcPoint.x + x >= 0 && srcPoint.x + x < output.cols);
 #ifdef SAVE_DEGRADATIONS_IMAGE
@@ -696,10 +724,9 @@ namespace dc {
     {
       constexpr uchar BLACK = 0;
 
-      const int p_w = std::min(pattern.cols, output.cols - dstPoint.x);
-      const int p_h = std::min(pattern.rows, output.rows - dstPoint.y);
+      const cv::Rect r = transferRange(pattern, dstPoint, srcPoint, output);
 
-      for (int y = 0; y < p_h; ++y) {
+      for (int y = r.y; y < r.y + r.height; ++y) {
 	assert(dstPoint.y + y >= 0 && dstPoint.y + y < output.rows);
 	assert(srcPoint.y + y >= 0 && srcPoint.y + y < output.rows);
 #ifdef SAVE_DEGRADATIONS_IMAGE
@@ -713,7 +740,7 @@ namespace dc {
 	uchar *dg = degrads.ptr<uchar>(dstPoint.y + y);
 #endif //SAVE_DEGRADATIONS_IMAGE
 
-	for (int x = 0; x < p_w; ++x) {
+	for (int x = r.x; x < r.x + r.width; ++x) {
 	  assert(dstPoint.x + x >= 0 && dstPoint.x + x < output.cols);
 	  assert(srcPoint.x + x >= 0 && srcPoint.x + x < output.cols);
 #ifdef SAVE_DEGRADATIONS_IMAGE
@@ -764,10 +791,9 @@ namespace dc {
       assert(degrads.type() == output.type());
 #endif //SAVE_DEGRADATIONS_IMAGE
 
+      //srcPoint, from contains(), may be outside output: only the white
+      // margins of the pattern are there, cf transferRange().
       assert(dstPoint.x < output.cols && dstPoint.y < output.rows);
-      assert(srcPoint.x < output.cols && srcPoint.y < output.rows);
-      assert(srcPoint.x + pattern.cols <= output.cols &&
-	     srcPoint.y + pattern.rows <= output.rows);
 
 
       if (output.type() == CV_8UC3) {
@@ -856,7 +882,7 @@ namespace dc {
       }
 
       cv::Mat patternMat;
-      cv::Point origin = INVALID_POINT;
+      std::optional<cv::Point> origin;
 
       //to be sure to not make a degradation lighter than the old pixel
       //cv::Vec3b oldPixel, newPixel;
@@ -924,17 +950,17 @@ namespace dc {
 	  /*
 	    Search in extracted characters where we can copy the pattern we have chosen
 	    We search in first place around the character that we want degrade because we estimate there color will be closest to the character's color that we degraded as the distant character'color. (If there are changements of color in the document, there is more chance that it is away). We supposed that the closest CC in vector are the closest character on document (it's not exactly like that).
-	    origin == INVALID_POINT -> We continue while we have don't found
+	    !origin -> We continue while we have don't found
 	    (!minReach || !maxReach) -> We stop when we have reached the begin and the end of the ccs (so when we have try with all the characters)
 	  */
-	  while (origin == INVALID_POINT && (!minReach || !maxReach)) {
+	  while (!origin && (!minReach || !maxReach)) {
 	    if (!maxReach) {
 	      origin = contains(outputBin, ccs[posDegraded + pos], patternMat);
 	    }
 	    //B: the test was origin != INVALID_POINT: the left neighbours
 	    // were only searched once a right one had been found, and the
 	    // place found was then replaced, often by INVALID_POINT.
-	    if (origin == INVALID_POINT && !minReach) {
+	    if (!origin && !minReach) {
 	      origin = contains(outputBin, ccs[posDegraded - pos], patternMat);
 	    }
 	    ++pos;
@@ -992,8 +1018,7 @@ namespace dc {
 	    QImage tmp = Convertor::getQImage(patternMat);
 	    tmp.save("testPattern.png");*/
 
-	  if (origin !=
-	      INVALID_POINT) { //If we found a place where copy, we can apply
+	  if (origin) { //If we found a place where copy, we can apply
 
 	    int xMinPattern = 0, xMaxPattern = 0;
 
@@ -1070,7 +1095,7 @@ namespace dc {
 	    applied = true;
 	    transferPattern(patternMat,
 			    cv::Point(xPattern, yPattern),
-			    origin,
+			    *origin,
 			    output
 #ifdef SAVE_DEGRADATIONS_IMAGE
 			    ,
