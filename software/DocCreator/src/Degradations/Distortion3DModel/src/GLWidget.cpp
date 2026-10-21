@@ -373,17 +373,19 @@ GLWidget::loadMesh(const QString &meshFilename)
     return false;
   }
 
-  //B: the selected vertices were those of the previous mesh: paintGL()
-  // read them out of the vertices of a smaller one
-  m_selectedVertices.clear();
-
   bool result = false;
 
   //std::cerr<<"loadMesh "<<meshFilename.toStdString()<<"\n";
 
   const std::string filename = meshFilename.toStdString();
 
-  Mesh &m = m_mesh;
+  /*
+    B: the mesh was read and cleaned in m_mesh itself: on an error, it kept
+    the rejected or partial mesh, while the window still showed the
+    previous one, which "Save mesh" and "Compute texture coords" then did
+    not work on. It is made in m, and only replaces m_mesh once accepted.
+  */
+  Mesh m;
 
   bool checkAndOptimize = false;
 
@@ -405,7 +407,7 @@ GLWidget::loadMesh(const QString &meshFilename)
     result = false;
   }
 
-  if (!m_mesh.isValid()) {
+  if (!m.isValid()) {
     std::cerr << "Mesh is not valid !\n";
     result = false;
   }
@@ -415,7 +417,7 @@ GLWidget::loadMesh(const QString &meshFilename)
 
   if (checkAndOptimize) {
 
-    if (!check_EdgesH(m_mesh)) {
+    if (!check_EdgesH(m)) {
       std::cerr << "Unable to handle this (non 2-manifold) mesh \n";
       result = false;
     }
@@ -423,22 +425,22 @@ GLWidget::loadMesh(const QString &meshFilename)
     if (result == false)
       return false;
 
-    m_mesh.removeDegenerateTrianglesIndices();
+    m.removeDegenerateTrianglesIndices();
     //B: a mesh whose triangles were all degenerate passed the checks
     // above, and was then rendered with no triangle nor vertex:
     // GLMesh::init() read vertices[0] of an empty vector.
-    if (!m_mesh.isValid()) {
+    if (!m.isValid()) {
       std::cerr << "Mesh has only degenerate triangles !\n";
       return false;
     }
-    m_mesh.removeNonReferencedVertices();
-    //m_mesh.removeDuplicatedVertices(); //TODO:OPTIM:QUADRATIC !!!
-    keepOnlyLargestCC(m_mesh);
+    m.removeNonReferencedVertices();
+    //m.removeDuplicatedVertices(); //TODO:OPTIM:QUADRATIC !!!
+    keepOnlyLargestCC(m);
 
     m.optimizeTriangleOrdering();
   }
 
-  assert(check_EdgesH(m_mesh));
+  assert(check_EdgesH(m));
 
   if (!m.hasNormals()) {
     auto start = std::chrono::steady_clock::now();
@@ -457,6 +459,11 @@ GLWidget::loadMesh(const QString &meshFilename)
   }
 
   //TODO: check if there is texcoords & compute them if not !!!
+
+  m_mesh.swap(m);
+  //B: the selected vertices were those of the previous mesh: paintGL()
+  // read them out of the vertices of a smaller one
+  m_selectedVertices.clear();
 
   initGLForMesh();
 
