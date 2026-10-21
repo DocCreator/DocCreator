@@ -582,21 +582,32 @@ getLeftRight(const QImage &img,
   assert(img.depth() == 32);
 
   int minX = w;
-  int maxX = 0;
+  int maxX = -1;
 
-  const QRgb WHITE = qRgb(255, 255, 255);
+  /*
+    B: the pixels were compared with an opaque white, qRgb(255, 255, 255),
+    but the image is filled with a transparent one: every pixel was ink,
+    and every character got 0 and about 100. The ink is what is not
+    transparent.
+  */
   for (int i=0; i<h; ++i) {
     const QRgb *s = (const QRgb*)img.constScanLine(i);
     for (int j=0; j<minX; ++j) {
-      if (s[j] != WHITE) {
+      if (qAlpha(s[j]) != 0) {
 	  minX = j;
       }
     }
     for (int j=maxX+1; j<w; ++j) {
-      if (s[j] != WHITE) {
+      if (qAlpha(s[j]) != 0) {
 	  maxX = j;
       }
     }
+  }
+
+  //B: a character with no ink (a space...) failed the asserts below: its
+  // left and right lines are left as they are
+  if (maxX < 0) {
+    return;
   }
 
   assert(0 <= minX && minX < w);
