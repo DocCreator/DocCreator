@@ -348,6 +348,12 @@ Assistant::Assistant(DocumentController *doc, QWidget *parent)
                    SIGNAL(stateChanged(int)),
                    this,
                    SLOT(Noise_EnableNoiseOption()));
+  //B: TirageNoise and TirageElasticDeformation were not connected: their
+  // totals, and TotalPic, kept the number of draws they had before
+  QObject::connect(ui->TirageNoise,
+                   SIGNAL(valueChanged(int)),
+                   this,
+                   SLOT(Noise_tirageNoiseChanged(int)));
   QObject::connect(ui->GaussianNoiseCB,
                    SIGNAL(stateChanged(int)),
                    this,
@@ -692,6 +698,10 @@ Assistant::Assistant(DocumentController *doc, QWidget *parent)
                    SIGNAL(stateChanged(int)),
                    this,
                    SLOT(ElasticDeformation_EnableElasticOption()));
+  QObject::connect(ui->TirageElasticDeformation,
+                   SIGNAL(valueChanged(int)),
+                   this,
+                   SLOT(ElasticDeformation_tirageElasticChanged(int)));
   QObject::connect(ui->ElasticDeformation1CB,
                    SIGNAL(stateChanged(int)),
                    this,
@@ -3972,6 +3982,10 @@ Assistant::Blur_ByZoneChanged()
   ui->CheckPattern4->setEnabled(enabled);
   ui->CheckPattern5->setEnabled(enabled);
   ui->CheckPattern6->setEnabled(enabled);
+
+  //B: the number of blur degradations changes with the zone, but the
+  // totals were not updated
+  Blur_updateTirageAndTotal();
 }
 
 static int
@@ -8051,7 +8065,10 @@ Assistant::generateDegradedImages()
     return;
   }
 
-  const size_t numImagesToGenerate = ui->TotalPic->text().toUInt();
+  //B: was the text of TotalPic, which some changes of the parameters did
+  // not update: the progress dialog closed at that number, while the
+  // generation went on with no progress shown and no way to cancel it
+  const size_t numImagesToGenerate = static_cast<size_t>(nbOfDegradedImages());
 
   _numGeneratedImages = 0;
   _nbWriteErrors = 0;
@@ -8127,7 +8144,7 @@ Assistant::generateDegradedImages()
 void
 Assistant::updateResults()
 {
-  const size_t numImagesToGenerate = ui->TotalPic->text().toUInt();
+  const size_t numImagesToGenerate = static_cast<size_t>(nbOfDegradedImages()); //cf generateDegradedImages()
 
   QString results = tr("%1/%n image(s) have been written into directory:\n%3",
 		       "",
