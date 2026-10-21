@@ -76,6 +76,13 @@ namespace dc {
   {
     assert(! _verso.isNull());
 
+    //B: a null recto gave an empty cv::Mat, which bleedThroughInc() refuses
+    // with an exception.
+    if (originalRecto.isNull()) {
+      qDebug() << "BleedThrough: recto is null";
+      return QImage();
+    }
+
     //qDebug() << metaObject()->className() << ":::"<< "APPLYING";
 
 

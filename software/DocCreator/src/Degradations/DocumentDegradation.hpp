@@ -19,8 +19,12 @@ class FRAMEWORK_EXPORT DocumentDegradation : public QObject
   {
     //B:TODO:DESIGN: have a "QImage Context::BackgroundContext::instance()->getCurrentBackgroundImage()" ???
 
-    const QString path = Context::BackgroundContext::instance()->getPath();
-    const QString filename = path+Context::BackgroundContext::instance()->getCurrentBackground();
+    //B: was getPath() + getCurrentBackground(), but the current background
+    // is an absolute path once a degradation has changed it (cf.
+    // BackGroundChanger): the image was not found, and the bleed-through
+    // then threw on the empty recto, which terminated the program.
+    Context::BackgroundContext *context = Context::BackgroundContext::instance();
+    const QString filename = context->getFilePath(context->getCurrentBackground());
     QImage background(filename);
     //background = background.convertToFormat(QImage::Format_RGB32);
     return background;

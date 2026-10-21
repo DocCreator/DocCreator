@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <ctime> //time
+#include <exception>
 #include <iostream>
 
 #include <QAction>
@@ -293,7 +294,7 @@ initializeFolders()
     const QString AppConfigKbFolderKey = "formatsfolder" ;
     const QString AppConfigXmlCheckerFolderKey="xmlcheckerfolder";
     const QString AppConfigDocumentXSDCheckerKey="documentxsdchecker";
-    
+    
     const QString AppConfigTessdataParentFolderKey="tessdataparentfolder";
    */
 
@@ -1026,7 +1027,24 @@ DocCreator::applyBleedThrough()
     //connect(&changer, SIGNAL(backgroundChanged()),&docCreator, SLOT(create()));
     //connect(&docCreator, SIGNAL(imageReady(const QImage*)),&exporter, SLOT(writeImage(const QImage*)));
 
-    deg.apply(); //produced image will be saved thanks to imageReady signal.
+    //B: an exception of the degradation went through this slot, and
+    // terminated the program: the document was lost.
+    QImage out;
+    try {
+      out = deg.apply(); //produced image will be saved thanks to imageReady signal.
+    }
+    catch (const std::exception &e) {
+      QMessageBox::critical(this, tr("Bleed-through"),
+                            tr("Unable to apply the bleed-through: %1")
+                              .arg(QString::fromLocal8Bit(e.what())));
+      return;
+    }
+    if (out.isNull()) {
+      QMessageBox::warning(this, tr("Bleed-through"),
+                           tr("Unable to apply the bleed-through: the background "
+                              "image %1 or the verso image %2 could not be read.")
+                             .arg(filename, params.getPathToVersoImage()));
+    }
   }
 }
 
