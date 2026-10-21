@@ -14,6 +14,13 @@
 # When a version is changed, the expected hash has to be changed too: run
 # "sha256sum <the archive>" (or "cmake -E sha256sum") and put the result
 # next to the version.
+#
+# A download that receives nothing for DOWNLOAD_INACTIVITY_TIMEOUT seconds
+# fails. B: there was no timeout: a connection that stalled, without being
+# closed, blocked the configuration forever, on "downloading ...".
+
+SET(DOWNLOAD_INACTIVITY_TIMEOUT 60 CACHE STRING
+  "Seconds without data after which a download of the configuration fails")
 
 FUNCTION(DOWNLOAD_VERIFIED url destination sha256 description)
 
@@ -30,6 +37,7 @@ FUNCTION(DOWNLOAD_VERIFIED url destination sha256 description)
   FILE(DOWNLOAD ${url} ${destination}
     EXPECTED_HASH SHA256=${sha256}
     TLS_VERIFY ON
+    INACTIVITY_TIMEOUT ${DOWNLOAD_INACTIVITY_TIMEOUT}
     STATUS status
     LOG log)
 
