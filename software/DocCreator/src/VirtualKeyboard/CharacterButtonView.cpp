@@ -6,6 +6,7 @@
 #include "KeyboardView.hpp"
 #include "Utils/CharacterListView.hpp"
 #include "Utils/CharacterListWidgetItem.hpp"
+#include "Utils/FontUtils.hpp" //codePointToString
 #include "context/fontcontext.h"
 #include "models/characterdata.h"
 #include "models/font.h"
@@ -144,7 +145,7 @@ CharacterButtonView::openCharacterChoice()
   const int fontCode = getFontCodeValue();
   assert(fontCode !=
          -1); //Button shoud be disabled if not associated to a font code
-  const QString charValue = QString(QChar(fontCode));
+  const QString charValue = codePointToString(fontCode);
   //B: the current font was not checked: none is current once the last font
   // is removed
   const Models::Font *font = Context::FontContext::instance()->getCurrentFont();

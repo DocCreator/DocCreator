@@ -7,6 +7,7 @@
 #include "VirtualKeyboard/CharacterButtonView.hpp"
 #include "VirtualKeyboard/ControlButtonView.hpp"
 #include "VirtualKeyboard/KeyboardController.hpp"
+#include "Utils/FontUtils.hpp" //codePointToString
 #include "context/appcontext.h"
 #include "context/fontcontext.h"
 #include "models/character.h"
@@ -197,7 +198,7 @@ KeyboardView::processCharButton(int keyboardCode, int fontCode, int id)
   if (!_characterButtonViews.contains(keyboardCode))
     return;
 
-  QString s = static_cast<QChar>(fontCode);
+  const QString s = codePointToString(fontCode);
   Mvc::IController *activeController =
     Context::AppContext::instance()->getActiveController();
 
@@ -360,7 +361,7 @@ KeyboardView::mapKeyboardCodeValuesToFontCodes(const Models::Font *font)
       if (!checkedFontCodes.contains(k))
         checkedFontCodes.push_back(k);
     } else {
-      const QString charValue = QString(static_cast<QChar>(k));
+      const QString charValue = codePointToString(k);
       const Models::Character *c = font->getCharacter(
         charValue); //B:TODO:OPTIM: we could construct beforehand an HashMap that at each QString or (better) at each k associates a Models::Character
 
@@ -402,8 +403,10 @@ KeyboardView::mapKeyboardCodeValuesToFontCodes(const Models::Font *font)
           for (auto iter = fontCharsMap.begin();
 	       iter != fontCharsMap.end();
 	       ++iter, ++indexChar) { //TODO:OPTIM: on ne veut pas retraverser tous les caracteres pour savoir ceux qui sont alloués !!!
-            const int u = iter.key().unicode()->unicode();
-            if (!checkedFontCodes.contains(u) &&
+            //B: was the first QChar of the character, cf FontUtils.hpp;
+            // a sequence of code points has no code, and no button
+            const int u = stringToCodePoint(iter.key());
+            if (u != -1 && !checkedFontCodes.contains(u) &&
                 !checkedKBCodes.contains(keyboardCode)) {
               const int fontCodeValue = u;
               charButtonView->addKeyboardCodesMapToFontCodesValues(
@@ -434,8 +437,10 @@ KeyboardView::mapKeyboardCodeValuesToFontCodes(const Models::Font *font)
           int indexChar = 0;
           for (auto iter = fontCharsMap.begin(); iter != fontCharsMap.end();
                ++iter, ++indexChar) {
-            const int u = iter.key().unicode()->unicode();
-            if (!checkedFontCodes.contains(u) &&
+            //B: was the first QChar of the character, cf FontUtils.hpp;
+            // a sequence of code points has no code, and no button
+            const int u = stringToCodePoint(iter.key());
+            if (u != -1 && !checkedFontCodes.contains(u) &&
                 !checkedKBCodes.contains(keyboardCode_Uppercase)) {
               const int fontCodeValue = u;
               charButtonView->addKeyboardCodesMapToFontCodesValues(
@@ -466,8 +471,10 @@ KeyboardView::mapKeyboardCodeValuesToFontCodes(const Models::Font *font)
           int indexChar = 0;
           for (auto iter = fontCharsMap.begin(); iter != fontCharsMap.end();
                ++iter, ++indexChar) {
-            const int u = iter.key().unicode()->unicode();
-            if (!checkedFontCodes.contains(u) &&
+            //B: was the first QChar of the character, cf FontUtils.hpp;
+            // a sequence of code points has no code, and no button
+            const int u = stringToCodePoint(iter.key());
+            if (u != -1 && !checkedFontCodes.contains(u) &&
                 !checkedKBCodes.contains(keyboardCode_Alternate)) {
               const int fontCodeValue = u;
               charButtonView->addKeyboardCodesMapToFontCodesValues(
@@ -510,7 +517,7 @@ KeyboardView::drawKeyboard(Models::Font *font)
 
     if (fontCodeValue > -1) {
 
-      const QString charValue(static_cast<QChar>(fontCodeValue));
+      const QString charValue = codePointToString(fontCodeValue);
       const Models::Character *c = font->getCharacter(charValue);
 
       if (c != nullptr) {

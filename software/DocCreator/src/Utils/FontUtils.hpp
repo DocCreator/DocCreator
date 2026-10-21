@@ -1,8 +1,35 @@
 #ifndef FONT_UTILS_HPP
 #define FONT_UTILS_HPP
 
+#include <QString>
+#include <QVector> //QString::toUcs4()
+
 namespace Models {
 class Font;
+}
+
+/*
+  The virtual keyboard gives each of its buttons the code of a character
+  of the font, as an int. It was the first QChar of the character: one
+  above U+FFFF, two QChars, got its high surrogate, which no font has.
+  It is its code point.
+*/
+
+//@return the character of code point @a codePoint
+inline QString
+codePointToString(int codePoint)
+{
+  const char32_t c = static_cast<char32_t>(codePoint);
+  return QString::fromUcs4(&c, 1);
+}
+
+//@return the code point of @a s if it is a single one (one QChar, or a
+// surrogate pair), -1 otherwise (a letter and a combining accent...)
+inline int
+stringToCodePoint(const QString &s)
+{
+  const auto u = s.toUcs4();
+  return (u.size() == 1) ? static_cast<int>(u.at(0)) : -1;
 }
 
 extern float
