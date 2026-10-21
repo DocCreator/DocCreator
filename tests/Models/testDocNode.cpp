@@ -216,6 +216,23 @@ TEST_CASE( "Testing DocString, a node of leafs" )
     delete s;
   }
 
+  SECTION("a selection made backwards removes the same characters")
+  {
+    //B: from > to looped forever in removeSelection()
+    Doc::DocString *s = makeString(document, style, QStringLiteral("abcde"));
+
+    s->select(4, 1);
+    REQUIRE( s->removeSelection() == 3 );
+    REQUIRE( s->length() == 2 );
+    QString left;
+    for (const Doc::DocCharacter *c : s->getCharacters())
+      left += c->getDisplay();
+    REQUIRE( left == QLatin1String("ae") );
+    REQUIRE( s->offset() == 1 );
+
+    delete s;
+  }
+
   SECTION("splitting at a position gives two parts of the same total length")
   {
     for (int position = 0; position <= 5; ++position) {
@@ -468,6 +485,24 @@ TEST_CASE( "Testing DocParagraph, a node of nodes" )
     REQUIRE( p.removeSelection() == 3 );
     REQUIRE( p.length() == 2 + END_OF_PARAGRAPH );
     REQUIRE( p.length() == sumOfLengths(p.getStrings()) );
+  }
+
+  SECTION("a selection made backwards removes the same characters")
+  {
+    Doc::DocParagraph p(&document);
+    p.changeStyle(style);
+    for (const QChar &c : QStringLiteral("hello"))
+      p.add(new Doc::DocCharacter(QString(c), 0, &document));
+
+    p.select(4, 1);
+    REQUIRE( p.removeSelection() == 3 );
+    REQUIRE( p.length() == 2 + END_OF_PARAGRAPH );
+    REQUIRE( p.length() == sumOfLengths(p.getStrings()) );
+    QString left;
+    for (const Doc::DocString *s : p.getStrings())
+      for (const Doc::DocCharacter *c : s->getCharacters())
+	left += c->getDisplay();
+    REQUIRE( left == QLatin1String("ho\n") );
   }
 
   SECTION("a clone is an independent copy")

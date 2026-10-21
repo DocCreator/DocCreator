@@ -8,6 +8,7 @@
 #include "docstyle.h"
 
 #include <cassert>
+#include <utility> //std::swap
 
 namespace Doc
 {
@@ -93,9 +94,16 @@ namespace Doc
         int counter = 0;
         if (_endOfSelection < offset)
         {
-            while (_endOfSelection != offset)
+            //B: compared _endOfSelection with offset, a copy that nothing
+            // updated: the loop never ended. The offset is read again, and
+            // the loop stops if nothing more can be removed.
+            while (_endOfSelection < offset)
             {
                 counter = counter + this->removeBeforeCursor();
+                const int newOffset = this->offset();
+                if (newOffset >= offset)
+                    break;
+                offset = newOffset;
             }
         }
 
@@ -115,6 +123,14 @@ namespace Doc
     template< class T >
     void Node<T>::select(int from, int to)
     {
+        //B: with from > to, a node of leafs (DocString) looped forever in
+        // removeSelection(), and a node of nodes (DocParagraph,
+        // DocTextBlock), whose children are selected from the smallest
+        // offset, removed nothing. The cursor goes to the smallest offset,
+        // as GraphicsTextBlockItem did by ordering them before calling.
+        if (from > to)
+            std::swap(from, to);
+
         _isSelecting = true;
         selectHandler(from, to);
         _isSelecting = false;
