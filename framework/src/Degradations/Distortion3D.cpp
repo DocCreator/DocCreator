@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <mutex>
+#include <stdexcept>
 
 #include "Random.hpp"
 #include "Validate.hpp"
@@ -12,6 +13,7 @@
 #include <sstream>
 
 #include <opencv2/highgui/highgui.hpp>
+#include <opencv2/imgproc/imgproc.hpp>
 
 #include "GLRenderer.hpp"
 
@@ -31,28 +33,56 @@ namespace dc {
       not run in parallel.
     */
     static std::mutex rendererMutex;
+
+    /*
+      B: when the renderer could not be created, or the mesh could not be
+      loaded, the functions below printed an error and returned an empty
+      image, or saved no image: a python caller got None. They throw.
+    */
+    static void
+    checkRendererAndLoadMesh(GLRenderer &w, const std::string &meshFilename, const char *funcName)
+    {
+      if (! w.isValid()) {
+	throw std::runtime_error(std::string(funcName) + ": unable to create the OpenGL renderer");
+      }
+      if (! w.loadMesh(meshFilename)) {
+	throw std::invalid_argument(std::string(funcName) + ": unable to load the mesh " + meshFilename);
+      }
+    }
+
+    /*
+      B: the window of the renderer is at most 8192 pixels wide and high,
+      and the rendered image had the size of the window: a 10000x7000
+      image gave a 8192x5734 one. It is resized to @a size. And a failed
+      read of the rendered image gave an empty image: it throws.
+    */
+    static cv::Mat
+    renderAtSize(GLRenderer &w, bool random, RandomEngine &rng, const cv::Size &size, const char *funcName)
+    {
+      cv::Mat out = w.render(random, rng);
+      if (out.empty()) {
+	throw std::runtime_error(std::string(funcName) + ": unable to read the rendered image back");
+      }
+      if (out.size() != size) {
+	cv::resize(out, out, size, 0, 0, cv::INTER_LINEAR);
+      }
+      return out;
+    }
 #endif //USE_NATIVE_OSMESA
 
     cv::Mat degrade3D(const cv::Mat &img, const std::string &meshFilename, bool random, std::optional<uint32_t> seed)
     {
-      require8UC134(img, "img", "dc::Distortion3D::degrade3D");
+      static const char *func = "dc::Distortion3D::degrade3D";
+      require8UC134(img, "img", func);
 
 #ifdef USE_NATIVE_OSMESA
       const std::lock_guard<std::mutex> lock(rendererMutex);
 
       GLRenderer w(img.cols, img.rows);
-      if (! w.isValid()) {
-	std::cerr<<"ERROR: unable to create the OpenGL renderer\n";
-	return cv::Mat();
-      }
-      const bool loadMeshOk = w.loadMesh(meshFilename);
-      if (! loadMeshOk) {
-	return cv::Mat();
-      }
+      checkRendererAndLoadMesh(w, meshFilename, func);
       w.setTexture(img);
       RandomEngine rng = makeRandomEngine(seed);
-      const cv::Mat out = w.render(random, rng);
-      return out;
+      return renderAtSize(w, random, rng, img.size(), func);
 #else
 
 #ifdef _MSC_VER
@@ -85,20 +115,14 @@ namespace dc {
     
     void degrade3DN(const cv::Mat &img, size_t numOutputImages, const std::string &meshFilename, const std::string &outputPrefix, bool random, std::optional<uint32_t> seed)
     {
-      require8UC134(img, "img", "dc::Distortion3D::degrade3DN");
+      static const char *func = "dc::Distortion3D::degrade3DN";
+      require8UC134(img, "img", func);
 
 #ifdef USE_NATIVE_OSMESA
       const std::lock_guard<std::mutex> lock(rendererMutex);
 
       GLRenderer w(img.cols, img.rows);
-      if (! w.isValid()) {
-	std::cerr<<"ERROR: unable to create the OpenGL renderer\n";
-	return;
-      }
-      const bool loadMeshOk = w.loadMesh(meshFilename);
-      if (! loadMeshOk) {
-	return;
-      }
+      checkRendererAndLoadMesh(w, meshFilename, func);
       w.setTexture(img);
 
       /*
@@ -110,15 +134,13 @@ namespace dc {
       const std::string ext=".png";
       const int numberWidth = computeNumberWidth(numOutputImages);
       for (size_t i=0; i<numOutputImages; ++i) {
-	const cv::Mat out = w.render(random, rng);
-	if (! out.empty()) {
-	  std::stringstream ss;
-	  ss << outputPrefix << "_" << std::setfill('0') << std::setw(numberWidth)<<i<<ext;
-	  const std::string outputFilename = ss.str();
-	  const bool writeOk = cv::imwrite(outputFilename, out);
-	  if (! writeOk) {
-	    std::cerr<<"ERROR: unable to save: "<<outputFilename<<"\n";
-	  }
+	const cv::Mat out = renderAtSize(w, random, rng, img.size(), func);
+	std::stringstream ss;
+	ss << outputPrefix << "_" << std::setfill('0') << std::setw(numberWidth)<<i<<ext;
+	const std::string outputFilename = ss.str();
+	const bool writeOk = cv::imwrite(outputFilename, out);
+	if (! writeOk) {
+	  std::cerr<<"ERROR: unable to save: "<<outputFilename<<"\n";
 	}
       }
 #else
@@ -141,28 +163,21 @@ namespace dc {
 
     cv::Mat degrade3DWithBackground(const cv::Mat &img, const std::string &meshFilename, const cv::Mat &backgroundImg, bool random, std::optional<uint32_t> seed)
     {
-      require8UC134(img, "img", "dc::Distortion3D::degrade3DWithBackground");
+      static const char *func = "dc::Distortion3D::degrade3DWithBackground";
+      require8UC134(img, "img", func);
       if (! backgroundImg.empty()) {
-	require8UC134(backgroundImg, "backgroundImg", "dc::Distortion3D::degrade3DWithBackground");
+	require8UC134(backgroundImg, "backgroundImg", func);
       }
 
 #ifdef USE_NATIVE_OSMESA
       const std::lock_guard<std::mutex> lock(rendererMutex);
 
       GLRenderer w(img.cols, img.rows);
-      if (! w.isValid()) {
-	std::cerr<<"ERROR: unable to create the OpenGL renderer\n";
-	return cv::Mat();
-      }
-      const bool loadMeshOk = w.loadMesh(meshFilename);
-      if (! loadMeshOk) {
-	return cv::Mat();
-      }
+      checkRendererAndLoadMesh(w, meshFilename, func);
       w.setTexture(img);
       w.setBackgroundTexture(backgroundImg);
       RandomEngine rng = makeRandomEngine(seed);
-      const cv::Mat out = w.render(random, rng);
-      return out;
+      return renderAtSize(w, random, rng, img.size(), func);
 #else
 #ifdef _MSC_VER
 #pragma message ( "Warning: Distortion3D not supported when not compiled with OSMesa" )
@@ -185,23 +200,17 @@ namespace dc {
     
     void degrade3DWithBackgroundN(const cv::Mat &img, size_t numOutputImages, const std::string &meshFilename, const cv::Mat &backgroundImg, const std::string &outputPrefix, bool random, std::optional<uint32_t> seed)
     {
-      require8UC134(img, "img", "dc::Distortion3D::degrade3DWithBackgroundN");
+      static const char *func = "dc::Distortion3D::degrade3DWithBackgroundN";
+      require8UC134(img, "img", func);
       if (! backgroundImg.empty()) {
-	require8UC134(backgroundImg, "backgroundImg", "dc::Distortion3D::degrade3DWithBackgroundN");
+	require8UC134(backgroundImg, "backgroundImg", func);
       }
 
 #ifdef USE_NATIVE_OSMESA
       const std::lock_guard<std::mutex> lock(rendererMutex);
 
       GLRenderer w(img.cols, img.rows);
-      if (! w.isValid()) {
-	std::cerr<<"ERROR: unable to create the OpenGL renderer\n";
-	return;
-      }
-      const bool loadMeshOk = w.loadMesh(meshFilename);
-      if (! loadMeshOk) {
-	return;
-      }
+      checkRendererAndLoadMesh(w, meshFilename, func);
       w.setTexture(img);
       w.setBackgroundTexture(backgroundImg);
 
@@ -214,15 +223,13 @@ namespace dc {
       const std::string ext=".png";
       const int numberWidth = computeNumberWidth(numOutputImages);
       for (size_t i=0; i<numOutputImages; ++i) {
-	const cv::Mat out = w.render(random, rng);
-	if (! out.empty()) {
-	  std::stringstream ss;
-	  ss << outputPrefix << "_" << std::setfill('0') << std::setw(numberWidth)<<i<<ext;
-	  const std::string outputFilename = ss.str();
-	  const bool writeOk = cv::imwrite(outputFilename, out);
-	  if (! writeOk) {
-	    std::cerr<<"ERROR: unable to save: "<<outputFilename<<"\n";
-	  }
+	const cv::Mat out = renderAtSize(w, random, rng, img.size(), func);
+	std::stringstream ss;
+	ss << outputPrefix << "_" << std::setfill('0') << std::setw(numberWidth)<<i<<ext;
+	const std::string outputFilename = ss.str();
+	const bool writeOk = cv::imwrite(outputFilename, out);
+	if (! writeOk) {
+	  std::cerr<<"ERROR: unable to save: "<<outputFilename<<"\n";
 	}
       }
 #else

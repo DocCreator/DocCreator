@@ -1,5 +1,6 @@
 #include <fstream>
 #include <iostream>
+#include <stdexcept>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -164,9 +165,44 @@ testDegenerateOBJ()
   cv::Mat img(100, 101, CV_8UC3);
   cv::randn(img, cv::Scalar::all(128), cv::Scalar::all(30));
 
-  cv::Mat out;
-  REQUIRE_NOTHROW( out = dc::Distortion3D::degrade3D(img, filename, false) );
-  REQUIRE( out.empty() );
+  REQUIRE_THROWS_AS( dc::Distortion3D::degrade3D(img, filename, false), std::invalid_argument );
+}
+
+/*
+  A mesh that could not be loaded gave an empty image, or no image saved,
+  with only a message on the standard error: python got None.
+*/
+static
+void
+testMissingMesh()
+{
+  const std::string meshFilename = dc::makePath(MESHES_PATH, "doesNotExist.obj");
+  cv::Mat img(100, 101, CV_8UC3, cv::Scalar::all(128));
+
+  REQUIRE_THROWS_AS( dc::Distortion3D::degrade3D(img, meshFilename, false), std::invalid_argument );
+  REQUIRE_THROWS_AS( dc::Distortion3D::degrade3DWithBackground(img, meshFilename, img, false), std::invalid_argument );
+  REQUIRE_THROWS_AS( dc::Distortion3D::degrade3DN(img, 1, meshFilename, "tmp_testDistortion3D_missing", false), std::invalid_argument );
+  REQUIRE_THROWS_AS( dc::Distortion3D::degrade3DWithBackgroundN(img, 1, meshFilename, img, "tmp_testDistortion3D_missing", false), std::invalid_argument );
+}
+
+/*
+  The window of the renderer is at most 8192 pixels wide: a wider image
+  was rendered, and returned, at the size of the window.
+*/
+static
+void
+testWiderThanTheWindow()
+{
+  cv::Mat img(10, 8200, CV_8UC3);
+  cv::randn(img, cv::Scalar::all(128), cv::Scalar::all(30));
+  const std::string meshFilename = dc::makePath(MESHES_PATH, "PlaneRegular.brs");
+
+  const cv::Mat out = dc::Distortion3D::degrade3D(img, meshFilename, false);
+  REQUIRE( out.size() == img.size() );
+  REQUIRE( out.type() == img.type() );
+
+  const cv::Mat outB = dc::Distortion3D::degrade3DWithBackground(img, meshFilename, img, false);
+  REQUIRE( outB.size() == img.size() );
 }
 
 
@@ -176,6 +212,16 @@ TEST_CASE( "Testing Distortion3D" )
   SECTION("Testing Distortion3D refuses a mesh with only degenerate triangles")
   {
     testDegenerateOBJ();
+  }
+
+  SECTION("Testing Distortion3D throws when the mesh cannot be loaded")
+  {
+    testMissingMesh();
+  }
+
+  SECTION("Testing Distortion3D gives an image of the input size, wider than its window")
+  {
+    testWiderThanTheWindow();
   }
 
   SECTION("Testing Distortion3D produces output image of same type and size")

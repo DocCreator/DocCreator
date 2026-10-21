@@ -138,6 +138,8 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
 	img must be of dtype uint8, with ndim 2, or ndim 3 and shape[2]
 	1, 3 or 4. An exception is raised otherwise.
+	A ValueError is also raised if the mesh cannot be loaded,
+	and a RuntimeError if the rendering fails.
 
 	The background, where the mesh does not cover the image, is
 	black.
@@ -187,6 +189,8 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
 	img must be of dtype uint8, with ndim 2, or ndim 3 and shape[2]
 	1, 3 or 4. An exception is raised otherwise.
+	A ValueError is also raised if the mesh cannot be loaded,
+	and a RuntimeError if the rendering fails.
 
 	The rendering needs OSMesa: in a module built without it, a
 	warning is printed on the standard error and no image is
@@ -237,6 +241,8 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
 	img and backgroundImg must be of dtype uint8, with ndim 2, or
 	ndim 3 and shape[2] 1, 3 or 4. An exception is raised otherwise.
+	A ValueError is also raised if the mesh cannot be loaded,
+	and a RuntimeError if the rendering fails.
 
 	The rendering needs OSMesa: in a module built without it, a
 	warning is printed on the standard error and a copy of img
@@ -282,6 +288,8 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
 	img and backgroundImg must be of dtype uint8, with ndim 2, or
 	ndim 3 and shape[2] 1, 3 or 4. An exception is raised otherwise.
+	A ValueError is also raised if the mesh cannot be loaded,
+	and a RuntimeError if the rendering fails.
 
 	The rendering needs OSMesa: in a module built without it, a
 	warning is printed on the standard error and no image is

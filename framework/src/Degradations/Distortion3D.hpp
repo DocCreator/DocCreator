@@ -36,6 +36,8 @@ namespace dc {
 
       @a img must be of type CV_8UC1, CV_8UC3 or CV_8UC4. A
       std::invalid_argument exception is thrown otherwise.
+      It is also thrown if the mesh cannot be loaded, and a
+      std::runtime_error one if the rendering fails.
 
       The background, where the mesh does not cover the image, is black.
 
@@ -67,6 +69,8 @@ namespace dc {
 
       @a img must be of type CV_8UC1, CV_8UC3 or CV_8UC4. A
       std::invalid_argument exception is thrown otherwise.
+      It is also thrown if the mesh cannot be loaded, and a
+      std::runtime_error one if the rendering fails.
 
       Without OSMesa (cf. USE_NATIVE_OSMESA), the 3D distortion is not
       available: a warning is printed on the standard error, and no
@@ -95,6 +99,8 @@ namespace dc {
 
       @a img and @a backgroundImg must be of type CV_8UC1, CV_8UC3 or
       CV_8UC4. A std::invalid_argument exception is thrown otherwise.
+      It is also thrown if the mesh cannot be loaded, and a
+      std::runtime_error one if the rendering fails.
 
       Without OSMesa (cf. USE_NATIVE_OSMESA), the 3D distortion is not
       available: a warning is printed on the standard error, and the
@@ -124,6 +130,8 @@ namespace dc {
 
       @a img and @a backgroundImg must be of type CV_8UC1, CV_8UC3 or
       CV_8UC4. A std::invalid_argument exception is thrown otherwise.
+      It is also thrown if the mesh cannot be loaded, and a
+      std::runtime_error one if the rendering fails.
 
       Without OSMesa (cf. USE_NATIVE_OSMESA), the 3D distortion is not
       available: a warning is printed on the standard error, and no
