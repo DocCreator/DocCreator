@@ -424,6 +424,13 @@ GLWidget::loadMesh(const QString &meshFilename)
       return false;
 
     m_mesh.removeDegenerateTrianglesIndices();
+    //B: a mesh whose triangles were all degenerate passed the checks
+    // above, and was then rendered with no triangle nor vertex:
+    // GLMesh::init() read vertices[0] of an empty vector.
+    if (!m_mesh.isValid()) {
+      std::cerr << "Mesh has only degenerate triangles !\n";
+      return false;
+    }
     m_mesh.removeNonReferencedVertices();
     //m_mesh.removeDuplicatedVertices(); //TODO:OPTIM:QUADRATIC !!!
     keepOnlyLargestCC(m_mesh);

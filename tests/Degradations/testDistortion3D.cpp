@@ -1,3 +1,4 @@
+#include <fstream>
 #include <iostream>
 
 #include <catch2/catch_test_macros.hpp>
@@ -142,8 +143,40 @@ testReproducible(int imageType)
 }
 
 
+/*
+  An OBJ whose triangles are all degenerate passed the checks of
+  loadMesh(), and the clean-up then left a mesh with no triangle nor
+  vertex, whose vertices[0] GLMesh::init() read.
+*/
+static
+void
+testDegenerateOBJ()
+{
+  const std::string filename = "tmp_testDistortion3D_degenerate.obj";
+  {
+    std::ofstream out(filename.c_str(), std::ios::binary);
+    out << "v 0 0 0\n"
+           "v 1 0 0\n"
+           "v 0 1 0\n"
+           "f 1 1 2\n";
+  }
+
+  cv::Mat img(100, 101, CV_8UC3);
+  cv::randn(img, cv::Scalar::all(128), cv::Scalar::all(30));
+
+  cv::Mat out;
+  REQUIRE_NOTHROW( out = dc::Distortion3D::degrade3D(img, filename, false) );
+  REQUIRE( out.empty() );
+}
+
+
 TEST_CASE( "Testing Distortion3D" )
 { 
+
+  SECTION("Testing Distortion3D refuses a mesh with only degenerate triangles")
+  {
+    testDegenerateOBJ();
+  }
 
   SECTION("Testing Distortion3D produces output image of same type and size")
   {
