@@ -155,6 +155,15 @@ Assistant::Assistant(DocumentController *doc, QWidget *parent)
   _Blur_blurEnable = false;
   _Blur_PageEnable = false;
   _Blur_ZoneEnable = false;
+  //B: the six were only assigned when a pattern box was clicked: with the
+  // zone blur enabled and no box clicked, they were read uninitialized,
+  // and generated zone blurs nobody asked for. The boxes start unchecked.
+  _Blur_pattern1 = false;
+  _Blur_pattern2 = false;
+  _Blur_pattern3 = false;
+  _Blur_pattern4 = false;
+  _Blur_pattern5 = false;
+  _Blur_pattern6 = false;
   _Hole_holeEnable = false;
   _ElasticDeformation_elasticEnable = false;
   _Dist3D_dist3DEnable = false;
