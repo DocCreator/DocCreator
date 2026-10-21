@@ -4,6 +4,8 @@
 #include <cassert>
 #include <vector>
 
+#include <QString>
+
 static inline
 int
 hex2int(const char *s)
@@ -56,6 +58,19 @@ hasValue(const RangeVector &rv, int v)
       return true;
   }
   return false;
+}
+
+/*
+  @return the character of code point @a codePoint.
+  B: QChar(codePoint) kept its 16 low bits only: the characters above
+  U+FFFF, as the CJK extensions B to G, became others of the BMP.
+*/
+static inline
+QString
+codePointToString(int codePoint)
+{
+  const char32_t c = static_cast<char32_t>(codePoint);
+  return QString::fromUcs4(&c, 1);
 }
 
 #endif /* ! RANGE_HPP */

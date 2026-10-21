@@ -641,9 +641,9 @@ saveCharactersFromFont(const RangeVector &rv,
 
     for (int key=r.start; key<=r.end; ++key) {
 
-      const QChar c(key);
+      const QString c = codePointToString(key);
 
-      if (fontMetrics.inFont(c)) {
+      if (fontMetrics.inFontUcs4(static_cast<uint>(key))) {
 
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 11, 0))
 	int width = fontMetrics.horizontalAdvance(c);

@@ -93,7 +93,7 @@ void CharacterWidget::mouseMoveEvent(QMouseEvent *event)
   if (key < choices.size()) {
 
     QString text = QString::fromLatin1("<p>Character: <span style=\"font-size: 24pt; font-family: %1\">").arg(displayFont.family())
-      + QChar(choices[key])
+      + codePointToString(choices[key])
       //+ QString::fromLatin1("</span><p>Value: 0x")
       + QString::fromLatin1("</span><p>Unicode: U+")
       + QString::number(choices[key], 16);
@@ -154,16 +154,18 @@ void CharacterWidget::paintEvent(QPaintEvent *event)
       */
 
       if (key < choices.size()) {
-	const QChar c(choices[key]);
+	const QString c = codePointToString(choices[key]);
 
+	//B: the advance was the one of QChar(key), the index in the grid,
+	// not the one of the character
 	painter.drawText(column * squareSize + (squareSize / 2) -
 #if (QT_VERSION >= QT_VERSION_CHECK(5, 11, 0)) 
-			 fontMetrics.horizontalAdvance(QChar(key)) / 2,
+			 fontMetrics.horizontalAdvance(c) / 2,
 #else
 			 fontMetrics.width(c) / 2,
 #endif //QT_VERSION
 			 row * squareSize + 4 + fontMetrics.ascent(),
-			 QString(c));
+			 c);
       }
     }
   }
