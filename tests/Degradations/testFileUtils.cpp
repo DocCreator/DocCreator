@@ -191,3 +191,32 @@ TEST_CASE("file names are UTF-8, whatever the code page")
 
   fs::remove_all(fs::u8path(dir), ec);
 }
+
+/*
+  The entries were in the order of the file system, which differs between
+  APFS, ext4 and NTFS, and with the order the files were written: a seeded
+  degradation that draws one of them (a stain, a phantom pattern...) gave
+  another image on another machine.
+*/
+TEST_CASE("listings are sorted by name")
+{
+  namespace fs = std::filesystem;
+  const std::string dir = "tmp_testFileUtils_order";
+  std::error_code ec;
+  fs::remove_all(fs::u8path(dir), ec);
+  fs::create_directory(fs::u8path(dir), ec);
+  //written out of order
+  for (const char *name : {"c.png", "b2.png", "a.png", "B.png", "b10.png"}) {
+    std::ofstream out(fs::u8path(dir) / fs::u8path(name), std::ios::binary);
+    out << "not read";
+  }
+  fs::create_directory(fs::u8path(dir) / fs::u8path("aa"), ec);
+
+  //by bytes: upper case first, and b10 before b2
+  const std::vector<std::string> images = dc::listImageFiles(dir);
+  REQUIRE( images == std::vector<std::string>({"B.png", "a.png", "b10.png", "b2.png", "c.png"}) );
+  const std::vector<std::string> all = dc::listDirectory(dir);
+  REQUIRE( all == std::vector<std::string>({"B.png", "a.png", "aa", "b10.png", "b2.png", "c.png"}) );
+
+  fs::remove_all(fs::u8path(dir), ec);
+}

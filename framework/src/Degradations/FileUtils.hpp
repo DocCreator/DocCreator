@@ -16,8 +16,8 @@ namespace dc {
     error and the list is empty.
 
     @param dirname  directory to list.
-    @return the names of the entries, relative to @a dirname, in the order
-    the system gives them.
+    @return the names of the entries, relative to @a dirname, sorted by
+    their bytes (UTF-8): the same order on every system.
   */
   extern FRAMEWORK_EXPORT std::vector<std::string>
   listDirectory(const std::string &dirname);
@@ -34,8 +34,8 @@ namespace dc {
     error and the list is empty.
 
     @param dirname  directory to list.
-    @return the names of the image files, relative to @a dirname, in the
-    order the system gives them.
+    @return the names of the image files, relative to @a dirname, sorted by
+    their bytes (UTF-8): the same order on every system.
   */
   extern FRAMEWORK_EXPORT std::vector<std::string>
   listImageFiles(const std::string &dirname);

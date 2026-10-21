@@ -1,4 +1,4 @@
-#include <algorithm> //std::transform
+#include <algorithm> //std::transform, std::sort
 #include <cctype> //std::tolower
 #include <filesystem>
 #include <iostream>
@@ -101,6 +101,10 @@ namespace dc {
 	})) {
       entries.clear();
     }
+    //B: the entries were in the order of the file system, which differs
+    // between APFS, ext4 and NTFS: a seeded degradation drawing one of them
+    // gave another image on another machine
+    std::sort(entries.begin(), entries.end());
     return entries;
   }
 
@@ -122,6 +126,7 @@ namespace dc {
 	})) {
       entries.clear();
     }
+    std::sort(entries.begin(), entries.end()); //cf listDirectory()
     return entries;
   }
 
