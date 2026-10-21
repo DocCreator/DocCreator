@@ -489,3 +489,46 @@ TEST_CASE("getLargestBorderEdges of a quad is its four sides")
   getLargestBorderEdges(m, edges);
   REQUIRE(edges.size() == 4);
 }
+
+TEST_CASE("keepOnlyLargestCC keeps the vertices of the largest component")
+{
+  //a quad, vertices 0 to 3, and apart a triangle, vertices 4 to 6
+  Mesh m;
+  m.allocateVertices(7);
+  m.allocateNormals();
+  m.allocateTexCoords();
+  m.allocateTriangles(3);
+  for (uint32_t i = 0; i < 7; ++i) {
+    for (int k = 0; k < 3; ++k) {
+      m.vertices[3 * i + k] = static_cast<float>(10 * i + k + 1);
+      m.normals[3 * i + k] = static_cast<float>(100 + 10 * i + k);
+    }
+    m.texCoords[2 * i] = static_cast<float>(i) / 10.f;
+    m.texCoords[2 * i + 1] = static_cast<float>(i) / 20.f;
+  }
+  const uint32_t tris[9] = { 0, 1, 2,  0, 2, 3,  4, 5, 6 };
+  std::copy(tris, tris + 9, m.triangles.begin());
+  const Mesh orig = m;
+
+  keepOnlyLargestCC(m);
+
+  //B: the kept triangles referenced new vertices, normals and texture
+  // coordinates that were all zeros.
+  REQUIRE(m.isValid());
+  REQUIRE(m.numTriangles() == 2);
+  REQUIRE(m.numVertices() == 4);
+  REQUIRE(m.hasNormals());
+  REQUIRE(m.hasTexCoords());
+  for (uint32_t t = 0; t < 2; ++t) {
+    for (int c = 0; c < 3; ++c) {
+      const uint32_t i = m.triangles[3 * t + c];
+      const uint32_t o = orig.triangles[3 * t + c];
+      for (int k = 0; k < 3; ++k) {
+        REQUIRE(m.vertices[3 * i + k] == orig.vertices[3 * o + k]);
+        REQUIRE(m.normals[3 * i + k] == orig.normals[3 * o + k]);
+      }
+      for (int k = 0; k < 2; ++k)
+        REQUIRE(m.texCoords[2 * i + k] == orig.texCoords[2 * o + k]);
+    }
+  }
+}

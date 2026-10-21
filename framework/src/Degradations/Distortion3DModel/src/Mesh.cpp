@@ -2349,13 +2349,15 @@ keepOnlyLargestCC(Mesh &mesh)
     assert(largestIndex < ccSizes.size());
     uint32_t newNumTriangles = ccSizes[largestIndex];
 
+    //B: the vertices, normals and texture coordinates were allocated, that
+    // is filled with zeros, and not copied: every vertex of the kept
+    // component was then at (0, 0, 0). removeNonReferencedVertices() below
+    // drops those of the other components.
     Mesh mesh2;
     mesh2.allocateTriangles(newNumTriangles);
-    mesh2.allocateVertices(mesh.numVertices());
-    if (mesh.hasNormals())
-      mesh2.allocateNormals();
-    if (mesh.hasTexCoords())
-      mesh2.allocateTexCoords();
+    mesh2.vertices = mesh.vertices;
+    mesh2.normals = mesh.normals;
+    mesh2.texCoords = mesh.texCoords;
 
     assert(! mesh2.triangles.empty());
     const uint32_t oldNumTriangles = mesh.numTriangles();
