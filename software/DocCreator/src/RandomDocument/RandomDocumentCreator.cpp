@@ -313,6 +313,44 @@ restoreViewSize(std::pair<int, int> wh)
   setViewSize(wh.first, wh.second);
 }
 
+/*
+  B: the document was put back with setCurrentDocument(), which forgets its
+  path, and setDocument(), which says it is not modified: after a
+  generation, the document of the user was a new one, with no change to
+  save, and quitting lost its changes without asking. The window title,
+  updated during the generation, said the same.
+*/
+namespace {
+  //the document of the user, as it was before a generation
+  struct PreviousDocument
+  {
+    Doc::Document *document;
+    QString path;
+    bool modified;
+  };
+} //anonymous namespace
+
+static PreviousDocument
+savePreviousDocument(DocumentController *ctrl)
+{
+  Context::DocumentContext *context = Context::DocumentContext::instance();
+  return PreviousDocument{ ctrl->getDocument(),
+                           context->getCurrentDocumentPath(),
+                           context->modified() };
+}
+
+static void
+restorePreviousDocument(DocumentController *ctrl,
+                        const PreviousDocument &previous)
+{
+  Context::DocumentContext *context = Context::DocumentContext::instance();
+  context->setCurrentDocument(previous.document);
+  ctrl->setDocument(previous.document);
+  context->setCurrentDocumentPath(previous.path);
+  context->setModified(previous.modified);
+  ctrl->notifyAll(); //the title and the actions of the window
+}
+
 static void
 adaptViewSizeToBackgroundSize()
 {
@@ -348,7 +386,7 @@ RandomDocumentCreator::create()
 
     assert(_ctrl->getDocument() != nullptr);
 
-    Doc::Document *previousDoc = _ctrl->getDocument();
+    const PreviousDocument previousDoc = savePreviousDocument(_ctrl);
 
     Context::CurrentRandomDocumentContext *randDoc =
       Context::CurrentRandomDocumentContext::instance();
@@ -448,8 +486,7 @@ RandomDocumentCreator::create()
 
     restoreViewSize(wh);
 
-    Context::DocumentContext::instance()->setCurrentDocument(previousDoc);
-    _ctrl->setDocument(previousDoc);
+    restorePreviousDocument(_ctrl, previousDoc);
 
     QGuiApplication::restoreOverrideCursor();
   }
@@ -478,7 +515,7 @@ RandomDocumentCreator::createAllTextsOneFontBackground()
 
     assert(_ctrl->getDocument() != nullptr);
 
-    Doc::Document *previousDoc = _ctrl->getDocument();
+    const PreviousDocument previousDoc = savePreviousDocument(_ctrl);
 
     Context::CurrentRandomDocumentContext *randDoc =
       Context::CurrentRandomDocumentContext::instance();
@@ -610,8 +647,7 @@ RandomDocumentCreator::createAllTextsOneFontBackground()
 
     restoreViewSize(wh);
 
-    Context::DocumentContext::instance()->setCurrentDocument(previousDoc);
-    _ctrl->setDocument(previousDoc);
+    restorePreviousDocument(_ctrl, previousDoc);
 
     QGuiApplication::restoreOverrideCursor();
   }
@@ -640,7 +676,7 @@ RandomDocumentCreator::createAllTexts()
 
     assert(_ctrl->getDocument() != nullptr);
 
-    Doc::Document *previousDoc = _ctrl->getDocument();
+    const PreviousDocument previousDoc = savePreviousDocument(_ctrl);
 
     Context::CurrentRandomDocumentContext *randDoc =
       Context::CurrentRandomDocumentContext::instance();
@@ -764,8 +800,7 @@ RandomDocumentCreator::createAllTexts()
 
     restoreViewSize(wh);
 
-    Context::DocumentContext::instance()->setCurrentDocument(previousDoc);
-    _ctrl->setDocument(previousDoc);
+    restorePreviousDocument(_ctrl, previousDoc);
 
     QGuiApplication::restoreOverrideCursor();
   }
