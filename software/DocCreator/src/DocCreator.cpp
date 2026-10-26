@@ -1368,10 +1368,12 @@ DocCreator::createActions()
   _saveDocumentAct->setStatusTip(tr("Save the current document"));
   connect(_saveDocumentAct, SIGNAL(triggered()), this, SLOT(saveDocument()));
 
+  //B: it had the shortcut of Save, QKeySequence::Save, too: Qt triggers
+  // neither of two actions sharing a shortcut ("Ambiguous shortcut
+  // overload"), and Ctrl+S did nothing. Its status tip was that of Save.
   _exportDocToTxtAct = new QAction(
     QIcon(":/images/save.png"), tr("&Export to text file..."), this);
-  _exportDocToTxtAct->setShortcuts(QKeySequence::Save);
-  _exportDocToTxtAct->setStatusTip(tr("Save the current document"));
+  _exportDocToTxtAct->setStatusTip(tr("Export the text of the current document to a text file"));
   connect(
     _exportDocToTxtAct, SIGNAL(triggered()), this, SLOT(exportDocToTxt()));
 
