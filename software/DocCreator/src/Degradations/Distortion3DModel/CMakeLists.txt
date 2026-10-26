@@ -16,8 +16,8 @@ IF(POLICY CMP0063)
 ENDIF(POLICY CMP0063)
 
 
-
-SET(CMAKE_MODULE_PATH  "${CMAKE_SOURCE_DIR}/cmake/Modules;${CMAKE_MODULE_PATH}" )
+#B: CMAKE_MODULE_PATH and CMAKE_BUILD_TYPE were set here again, as in the
+# root CMakeLists.txt, which this directory is a part of.
 
 SET(TARGET Doc3D)
 project(${TARGET})
@@ -55,27 +55,18 @@ SET_TARGET_PROPERTIES(surface_mesh PROPERTIES POSITION_INDEPENDENT_CODE ON) #COM
 
 
 
-#
-IF (NOT CMAKE_BUILD_TYPE)
-  SET(CMAKE_BUILD_TYPE "RelWithDebInfo" CACHE STRING "Choose the type of build, options are: None Debug Release RelWithDebInfo MinSizeRel." FORCE)
-ENDIF()
-
-
-
 ## Qt
+#B: Qt was looked for again here, Qt 6 first and not REQUIRED, whatever
+# DOCCREATOR_QT_VERSION said, and QT_LIBRARIES and QT_VERSION_MAJOR set
+# anew: with Qt 5 chosen and Qt 6 installed, this library was built with
+# Qt 6, and DocCreator, which links it, with Qt 5. QT_LIBRARIES and
+# QT_VERSION_MAJOR are those of the root CMakeLists.txt, which found Qt.
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
-FIND_PACKAGE(Qt6 COMPONENTS Widgets Xml PrintSupport OpenGL OpenGLWidgets Network Concurrent) #XmlPatterns 
-if (NOT Qt6_FOUND)
-  FIND_PACKAGE(Qt5 REQUIRED COMPONENTS Widgets Xml XmlPatterns PrintSupport OpenGL Network Concurrent)
-  SET(QT_LIBRARIES Qt5::Core Qt5::Widgets Qt5::Xml Qt5::XmlPatterns Qt5::PrintSupport Qt5::OpenGL Qt5::Network Qt5::Concurrent)
-  SET(QT_VERSION_MAJOR 5)
-else()
-  SET(QT_LIBRARIES Qt6::Core Qt6::Widgets Qt6::Xml Qt6::PrintSupport Qt6::OpenGL Qt6::OpenGLWidgets Qt6::Network Qt6::Concurrent) #Qt6::XmlPatterns 
-  SET(QT_VERSION_MAJOR 6)
-endif()
-#message("QT_VERSION_MAJOR=${QT_VERSION_MAJOR}")
+IF(NOT QT_VERSION_MAJOR)
+  MESSAGE(FATAL_ERROR "Doc3D is a part of DocCreator: configure the root directory, which finds Qt")
+ENDIF()
 
 #OpenGL
 #B: is it really necessary ? should be found by Qt !?
@@ -89,21 +80,14 @@ SET(EIGEN_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/thirdparty/eigen-3.3.7)
 
 # Generate GLWidget.hpp from GLWidget.hpp.in according to Qt version.
 # (Hack: see GLWidget.hpp.in for details)
-if (Qt6Widgets_FOUND)
-    set(QGL_CLASS QOpenGLWidget)
-    message(STATUS "Use QOpenGLWidget as OpenGL widget.")
-elseif (Qt5Widgets_FOUND)
-  if (Qt5Widgets_VERSION VERSION_LESS 5.4.0)
-    set(QGL_CLASS QGLWidget)
-    message(STATUS "Use QGLWidget as OpenGL widget.")
-  else()
-    set(QGL_CLASS QOpenGLWidget)
-    message(STATUS "Use QOpenGLWidget as OpenGL widget.")
-  endif()
+# B: decided from Qt6Widgets_FOUND, which a Qt 6 found here but not used
+# by DocCreator set too: from the Qt of the root CMakeLists.txt now.
+if (QT_VERSION_MAJOR EQUAL 5 AND Qt5Widgets_VERSION VERSION_LESS 5.4.0)
+  set(QGL_CLASS QGLWidget)
 else()
-    set(QGL_CLASS QGLWidget)
-    message(STATUS "Use QGLWidget as OpenGL widget.")
+  set(QGL_CLASS QOpenGLWidget)
 endif()
+message(STATUS "Use ${QGL_CLASS} as OpenGL widget.")
 configure_file(src/GLWidget.hpp.in src/GLWidget.hpp @ONLY)
 
 
