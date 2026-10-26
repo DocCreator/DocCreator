@@ -3,6 +3,7 @@
 #include <iostream>
 
 #include <QDataStream>
+#include <QDir>
 #include <QFile>
 #include <QImage>
 
@@ -469,4 +470,72 @@ TEST_CASE( "Testing FontContext::setCurrentFont with an unknown name" )
   REQUIRE( context->getCurrentFont() == font );
 
   context->clear();
+}
+
+namespace {
+
+  //@return a font of one letter @a label, of one 2x2 image
+  Models::Font *
+  makeFont(const QString &label)
+  {
+    auto *font = new Models::Font(QStringLiteral("saved"));
+    auto *ch = new Models::Character(label, 0, 100, 0, 100);
+    QImage img(2, 2, QImage::Format_ARGB32);
+    img.fill(qRgba(0, 0, 0, 255));
+    ch->add(new Models::CharacterData(img, 0));
+    font->addCharacter(ch);
+    return font;
+  }
+
+  QByteArray
+  readAll(const QString &filename)
+  {
+    QFile file(filename);
+    REQUIRE( file.open(QFile::ReadOnly) );
+    return file.readAll();
+  }
+
+} //namespace
+
+/*
+  The fonts were written over the previous file: an error in the middle
+  left a truncated font. fontToXml() did not check the writer, and returned
+  true whatever happened.
+*/
+TEST_CASE( "Testing the font saves keep the previous file on an error" )
+{
+  const QString dir = QStringLiteral("tmp_fontsave_dir");
+  QDir().mkpath(dir);
+  for (const QString &name : {QStringLiteral("f.of"), QStringLiteral("f.bof")}) {
+    const QString filename = dir + QLatin1Char('/') + name;
+    INFO( filename.toStdString() );
+    {
+      QFile file(filename);
+      REQUIRE( file.open(QFile::WriteOnly | QFile::Truncate) );
+      file.write("previous");
+    }
+
+    SECTION("a valid font replaces the file, and leaves nothing else")
+    {
+      std::unique_ptr<Models::Font> font(makeFont(QStringLiteral("a")));
+      REQUIRE( IOManager::FontFileManager::writeFont(font.get(), filename) );
+      std::unique_ptr<Models::Font> back(IOManager::FontFileManager::readFont(filename));
+      REQUIRE( back != nullptr );
+      REQUIRE( back->getCharacter(QStringLiteral("a")) != nullptr );
+      //no temporary file left next to it
+      REQUIRE( QDir(dir).entryList(QDir::Files | QDir::Hidden).size() == 1 );
+    }
+
+    if (name.endsWith(QLatin1String(".of"))) {
+      SECTION("a letter XML cannot hold fails, and the file is left as it was")
+      {
+	std::unique_ptr<Models::Font> font(makeFont(QString(QChar(0x0001))));
+	REQUIRE_FALSE( IOManager::FontFileManager::writeFont(font.get(), filename) );
+	REQUIRE( readAll(filename) == QByteArray("previous") );
+	REQUIRE( QDir(dir).entryList(QDir::Files | QDir::Hidden).size() == 1 );
+      }
+    }
+    QFile::remove(filename);
+  }
+  QDir(dir).removeRecursively();
 }

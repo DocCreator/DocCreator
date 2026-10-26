@@ -2,6 +2,7 @@
 
 #include <QDebug>
 #include <QFile>
+#include <QSaveFile>
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 #include <QTextCodec>
 #else
@@ -108,7 +109,14 @@ DocumentFileManager::documentToXml(Doc::Document *document,
 
   QString documentOutput = docSaverDirector.getDocumentOutput();
 
-  QFile file(filepath);
+  /*
+    B: the file was truncated, then written: a full disk, a quota or a
+    crash in the middle left a truncated document in place of the previous
+    one. QSaveFile writes a temporary file, which replaces it on commit()
+    only.
+  */
+  QSaveFile file(filepath);
+  file.setDirectWriteFallback(true); //a directory where only the file is writable
   if (! file.open(QIODevice::WriteOnly)) {
     qWarning() << "DocumentFileManager: unable to write" << filepath << ':'
 	       << file.errorString();
@@ -129,8 +137,10 @@ DocumentFileManager::documentToXml(Doc::Document *document,
     quota); the stream status and the close both have to be looked at.
   */
   const bool writeOk = (out.status() == QTextStream::Ok);
-  file.close();
-  if (! writeOk || file.error() != QFile::NoError) {
+  if (! writeOk) {
+    file.cancelWriting();
+  }
+  if (! file.commit()) {
     qWarning() << "DocumentFileManager: writing" << filepath << "failed:"
 	       << file.errorString();
     return false;

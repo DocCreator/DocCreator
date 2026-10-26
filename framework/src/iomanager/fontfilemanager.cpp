@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QDomDocument>
 #include <QFile>
+#include <QSaveFile>
 #include <QImage>
 #include <QRgb>
 #include <QStringList>
@@ -234,8 +235,15 @@ FontFileManager::fontToXml(const Models::Font *font, const QString &filepath)
 {
   assert(font);
 
-  QFile file(filepath);
-  const bool ok = file.open(QFile::WriteOnly);
+  /*
+    B: the file was truncated, then written: an error left a truncated
+    font. QSaveFile replaces it on commit() only. And nothing was checked:
+    a character XML cannot hold was left out, an error of the disk
+    ignored, and true returned whatever happened.
+  */
+  QSaveFile file(filepath);
+  file.setDirectWriteFallback(true); //a directory where only the file is writable
+  const bool ok = file.open(QIODevice::WriteOnly);
   if (!ok) {
     std::cerr << "Warning: unable to open output font file: " << filepath.toStdString()
               << "\n";
@@ -262,7 +270,14 @@ FontFileManager::fontToXml(const Models::Font *font, const QString &filepath)
 
   writer.writeEndDocument();
 
-  file.close();
+  if (writer.hasError()) {
+    file.cancelWriting();
+    std::cerr << "Error: unable to write font file: " << filepath.toStdString()
+              << " (a character that XML cannot hold, or an error of the disk)\n";
+  }
+  if (! file.commit()) {
+    return false;
+  }
 
   return true;
 }
@@ -398,16 +413,21 @@ FontFileManager::saveBaseLineInformation(const QString &path,
     }
   }
 
-  if (!file.open(QIODevice::Truncate | QIODevice::WriteOnly)) {
+  //B: the font was truncated, then written: an error left it truncated.
+  // QSaveFile replaces it on commit() only.
+  QSaveFile outFile(path);
+  outFile.setDirectWriteFallback(true); //a directory where only the file is writable
+  if (!outFile.open(QIODevice::WriteOnly)) {
     std::cerr << "Unable to re-open font XML file: " << path.toStdString()
               << std::endl;
     return -1;
   }
 
   const QByteArray xml = doc.toByteArray();
-  const bool writeOk = (file.write(xml) == xml.size());
-  file.close();
-  if (!writeOk || file.error() != QFile::NoError) {
+  if (outFile.write(xml) != xml.size()) {
+    outFile.cancelWriting();
+  }
+  if (!outFile.commit()) {
     std::cerr << "Unable to write font XML file: " << path.toStdString()
               << std::endl;
     return -1;
@@ -596,9 +616,13 @@ FontFileManager::fontToBinary(const Models::Font *font, const QString &filepath)
 {
   assert(font);
 
-  QFile file(filepath);
+  //B: the file was truncated, then written, and its closing not checked:
+  // an error left a truncated font. QSaveFile replaces it on commit() only;
+  // a return before is a cancel.
+  QSaveFile file(filepath);
+  file.setDirectWriteFallback(true); //a directory where only the file is writable
 
-  if (! file.open(QFile::WriteOnly)) {
+  if (! file.open(QIODevice::WriteOnly)) {
     std::cerr<<"Error: unable to open output font file: "<<filepath.toStdString()<<"\n";
     return false;
   }
@@ -632,6 +656,11 @@ FontFileManager::fontToBinary(const Models::Font *font, const QString &filepath)
 
   if (out.status() != QDataStream::Ok)
     return false;
+
+  if (! file.commit()) {
+    std::cerr<<"Error: unable to write font file: "<<filepath.toStdString()<<"\n";
+    return false;
+  }
 
   return true;
 }

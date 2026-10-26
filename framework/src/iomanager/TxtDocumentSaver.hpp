@@ -3,7 +3,7 @@
 
 #include "documentsaver.h"
 
-#include <QFile>
+#include <QSaveFile>
 #include <QTextStream>
 
 namespace Doc { class DocCharacter; }
@@ -32,7 +32,8 @@ namespace IOManager
     bool isOpen() const { return _file.isOpen(); }
 
     /*
-      Write what is left and close the file.
+      Write what is left, and replace the file with what was written: until
+      then, the file passed to the constructor is left as it was.
       @return whether everything was written.
     */
     bool finish();
@@ -55,7 +56,7 @@ namespace IOManager
     void buildCharacter(Doc::DocCharacter *c, int id) override;
 	  
   protected:
-    QFile _file;
+    QSaveFile _file;
     QTextStream _writer;
     //whether a paragraph was written, to separate the next one
     bool _paragraphWritten = false;

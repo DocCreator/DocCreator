@@ -1,7 +1,7 @@
 #include "TxtDocumentSaver.hpp"
 
 #include <QDebug>
-#include <QFile>
+#include <QSaveFile>
 #include <QList>
 #include <QTextStream>
 #if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
@@ -24,7 +24,10 @@ TxtDocumentSaver::TxtDocumentSaver(Doc::Document *doc,
     that cannot be opened crashed. The stream is now always there, and
     isOpen() tells the caller whether anything will reach the disk.
   */
-  if (! _file.open(QFile::WriteOnly | QFile::Truncate)) {
+  //B: the file was truncated here, then written: an error left it
+  // truncated. QSaveFile replaces it in finish() only, cf commit().
+  _file.setDirectWriteFallback(true); //a directory where only the file is writable
+  if (! _file.open(QIODevice::WriteOnly)) {
     qWarning() << "TxtDocumentSaver: unable to write" << filename << ':'
 	       << _file.errorString();
   }
@@ -44,8 +47,10 @@ TxtDocumentSaver::finish()
   // as soon as the file was opened (a full disk, a quota)
   _writer.flush();
   const bool writeOk = (_writer.status() == QTextStream::Ok);
-  _file.close();
-  if (! writeOk || _file.error() != QFile::NoError) {
+  if (! writeOk) {
+    _file.cancelWriting();
+  }
+  if (! _file.commit()) {
     qWarning() << "TxtDocumentSaver: writing" << _file.fileName() << "failed:"
 	       << _file.errorString();
     return false;
