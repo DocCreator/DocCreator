@@ -118,13 +118,14 @@ void DocComponentBlock::actionWhenElementIsEmpty(DocZone* /*empty*/)
 {
 }
 
-void DocComponentBlock::removeBeforeAndCurrentAtBeginning()
+DocZone* DocComponentBlock::removeBeforeAndCurrentAtBeginning()
 {
+  return nullptr;
 }
 
-void DocComponentBlock::removeAfterAndCurrentAtEnd()
+DocZone* DocComponentBlock::removeAfterAndCurrentAtEnd()
 {
-
+  return nullptr;
 }
 
 QString DocComponentBlock::content() const

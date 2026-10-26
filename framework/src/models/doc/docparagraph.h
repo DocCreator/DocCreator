@@ -56,8 +56,8 @@ namespace Doc
     protected:
         void setLength(int value) override;
         void actionWhenElementIsEmpty(DocString* empty) override;
-        void removeBeforeAndCurrentAtBeginning() override;
-        void removeAfterAndCurrentAtEnd() override;
+        DocString* removeBeforeAndCurrentAtBeginning() override;
+        DocString* removeAfterAndCurrentAtEnd() override;
 
     private:
 	DocParagraph(const DocParagraph &);

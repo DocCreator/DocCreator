@@ -53,8 +53,8 @@ public:
 
 protected:
     void actionWhenElementIsEmpty(DocZone* empty) override;
-    void removeBeforeAndCurrentAtBeginning() override;
-    void removeAfterAndCurrentAtEnd() override;
+    DocZone* removeBeforeAndCurrentAtBeginning() override;
+    DocZone* removeAfterAndCurrentAtEnd() override;
 
 private:
 

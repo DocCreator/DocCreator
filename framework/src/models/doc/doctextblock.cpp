@@ -258,7 +258,15 @@ namespace Doc
     {
     }
 
-    void DocTextBlock::removeBeforeAndCurrentAtBeginning()
+    /*
+      B: the paragraph removed was taken out of the list and not deleted: an
+      empty one leaked, and the one merged into the other leaked with its end
+      of paragraph, still listing the strings it had given -- deleting it
+      would have deleted them twice. It gives its strings up, cf
+      takeElements(), and is returned, for the caller to delete, cf
+      NodeOfNodes::removeBeforeCursor(). Same in removeAfterAndCurrentAtEnd().
+    */
+    DocParagraph* DocTextBlock::removeBeforeAndCurrentAtBeginning()
     {
         DocParagraph* next = nextElement();
         DocParagraph* previous = previousElement();
@@ -268,21 +276,22 @@ namespace Doc
             _elements.removeAt(_index);
             this->setLength(this->length()-next->length());
             this->setOffset(offset()-1);
+            return next;
         }
-        else if (next != nullptr && next->isAtBeginning())
+        if (next != nullptr && previous != nullptr && next->isAtBeginning())
         {
-            QList<DocString*> listPrevious = previous->getElements();
             int oldOffset = this->offset();
-            listPrevious.pop_back();
-            next->add(listPrevious);
+            next->add(previous->takeElements());
             _index = _index - 1;
             _elements.removeAt(_index);
             this->setLength(this->length()-1);
             this->setOffset(oldOffset-1);
+            return previous;
         }
+        return nullptr;
     }
 
-    void DocTextBlock::removeAfterAndCurrentAtEnd()
+    DocParagraph* DocTextBlock::removeAfterAndCurrentAtEnd()
     {
         DocParagraph* next = nextElement();
         this->setOffset(this->offset()+1);
@@ -290,25 +299,26 @@ namespace Doc
         this->setOffset(this->offset()-1);
 
         if (next != nullptr && _index == _elements.count()-1) {
-            return;
+            return nullptr;
 	}
 
         if (next != nullptr && next->isEmpty())
         {
             _elements.removeAt(_index);
             this->setLength(this->length()-next->length());
+            return next;
         }
-        else if (next != nullptr && next->isAtEnd())
+        if (next != nullptr && nextOfNext != nullptr && next->isAtEnd())
         {
             int oldOffset = this->offset();
-            QList<DocString*> listNext = nextOfNext->getElements();
-            listNext.pop_back();
-            next->add(listNext);
+            next->add(nextOfNext->takeElements());
             _index = _index + 1;
             _elements.removeAt(_index);
             this->setLength(this->length()-1);
             this->setOffset(oldOffset);
+            return nextOfNext;
         }
+        return nullptr;
     }
 
     QString DocTextBlock::content() const

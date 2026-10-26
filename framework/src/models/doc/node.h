@@ -42,6 +42,12 @@ namespace Doc
         */
         virtual void appendElements(const QList<T*> &elements);
 
+        /*
+          @return the elements of this node, which the caller now owns: the
+          node is left with none, and a length of 0.
+        */
+        QList<T*> takeElements();
+
         virtual int removeBeforeCursor() = 0;
         virtual int removeAfterCursor() = 0;
         virtual int removeSelection();
@@ -235,6 +241,19 @@ namespace Doc
         }
         _index = _elements.count();
         setLength(length() + addedLength);
+    }
+
+    template< class T >
+    QList<T*> Node<T>::takeElements()
+    {
+        QList<T*> elements;
+        elements.swap(_elements);
+        _index = 0;
+        _endOfSelection = 0;
+        //the length of the elements only: Element's, not an override, which
+        // DocParagraph has, to keep its end of paragraph
+        Element::setLength(0);
+        return elements;
     }
 
     template< class T >

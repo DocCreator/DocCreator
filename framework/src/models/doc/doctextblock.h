@@ -46,8 +46,8 @@ namespace Doc
 
     protected:
         void actionWhenElementIsEmpty(DocParagraph* empty) override;
-        void removeBeforeAndCurrentAtBeginning() override;
-        void removeAfterAndCurrentAtEnd() override;
+        DocParagraph* removeBeforeAndCurrentAtBeginning() override;
+        DocParagraph* removeAfterAndCurrentAtEnd() override;
     };
 }
 

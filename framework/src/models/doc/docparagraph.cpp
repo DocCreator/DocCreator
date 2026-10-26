@@ -208,22 +208,24 @@ namespace Doc
         }
     }
 
-    void DocParagraph::removeBeforeAndCurrentAtBeginning()
+    DocString* DocParagraph::removeBeforeAndCurrentAtBeginning()
     {
         this->setOffset(this->offset()-1);
         DocString* current = this->nextElement();
         if (current == nullptr) {
-            return;
+            return nullptr;
 	}
         current->setOffset(current->length());
         current->removeBeforeCursor();
         this->setLength(this->length()-1);
+        return nullptr; //no string taken out: an emptied one is, by the caller
     }
 
-    void DocParagraph::removeAfterAndCurrentAtEnd()
+    DocString* DocParagraph::removeAfterAndCurrentAtEnd()
     {
         this->setOffset(this->offset()+1);
         this->removeBeforeCursor();
+        return nullptr; //cf removeBeforeAndCurrentAtBeginning()
     }
 
     void DocParagraph::setOffset(int value)

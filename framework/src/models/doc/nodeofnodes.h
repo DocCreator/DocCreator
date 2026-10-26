@@ -23,9 +23,20 @@ namespace Doc
       void add(const QList<T*> &list) override;
       
       int removeBeforeCursor() override;
-      virtual void removeBeforeAndCurrentAtBeginning() = 0;
       int removeAfterCursor() override;
-      virtual void removeAfterAndCurrentAtEnd() = 0;
+
+      /*
+        Remove what is before (after) the cursor when the cursor is at the
+        beginning (end) of the current element: in a text block, that
+        merges two paragraphs.
+        @return the element taken out of this node to do so, if any, which
+        the caller deletes once done with it, or nullptr.
+        B: they returned nothing, and the paragraph a text block took out was
+        not deleted (it leaked): removeBeforeCursor() and removeAfterCursor()
+        look at the current element after them, which may be that one.
+      */
+      virtual T* removeBeforeAndCurrentAtBeginning() = 0;
+      virtual T* removeAfterAndCurrentAtEnd() = 0;
       
       bool isAtBeginning() const override;
       bool isAtEnd() const override;
@@ -172,17 +183,19 @@ namespace Doc
         }
 
         int counter = 0;
+        T* removed = nullptr;
         if (current->isAtBeginning())
         {
-            removeBeforeAndCurrentAtBeginning();
+            removed = removeBeforeAndCurrentAtBeginning();
             current = previous;
         }
         else
             counter = current->removeBeforeCursor();
 
-        if (current != nullptr && current->isEmpty())
+        if (current != nullptr && current != removed && current->isEmpty())
             actionWhenElementIsEmpty(current);
 
+        delete removed;
         this->setLength(this->length()-counter);
         return counter;
     }
@@ -198,13 +211,16 @@ namespace Doc
             return 0;
 
         int counter = 0;
+        T* removed = nullptr;
         if (current->isAtEnd())
-            removeAfterAndCurrentAtEnd();
+            removed = removeAfterAndCurrentAtEnd();
         else
             counter = current->removeAfterCursor();
 
-        if (current->isEmpty())
+        if (current != removed && current->isEmpty())
             actionWhenElementIsEmpty(current);
+
+        delete removed; //cf removeBeforeCursor()
 
         this->setLength(this->length()-counter);
         return counter;

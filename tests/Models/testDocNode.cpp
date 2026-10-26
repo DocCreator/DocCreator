@@ -820,3 +820,66 @@ TEST_CASE( "Testing appendElements(), as add() at the end" )
   REQUIRE( state(appended.get()) == state(added.get()) );
   REQUIRE( paragraphTexts(*appended) == paragraphTexts(*added) );
 }
+
+/*
+  Backspace at the beginning of a paragraph, and Delete at its end, merge
+  it with the paragraph before, or after. The paragraph merged away was
+  taken out of the block without being deleted, and still listed the
+  strings now in the other one: it leaked, with its end of paragraph, and
+  deleting it would have deleted those strings twice. An empty paragraph
+  removed so leaked too. The test program is run under AddressSanitizer,
+  whose leak checker fails it if they do.
+*/
+TEST_CASE( "Testing the merge of two paragraphs of a DocTextBlock" )
+{
+  Doc::Document document;
+  Doc::DocStyle *style = makeStyle(document, QStringLiteral("default"));
+
+  Doc::DocTextBlock tb(&document);
+  tb.add(makeParagraph(document, style, QStringLiteral("ab")));
+  tb.add(makeParagraph(document, style, QStringLiteral("cd")));
+  REQUIRE( paragraphTexts(tb) == (QStringList{ QStringLiteral("ab|"), QStringLiteral("cd|") }) );
+  REQUIRE( tb.length() == 6 );
+
+  SECTION("Backspace at the beginning of the second one")
+  {
+    tb.setOffset(3);
+    tb.removeBeforeCursor();
+    REQUIRE( paragraphTexts(tb) == QStringList{ QStringLiteral("abcd|") } );
+    REQUIRE( tb.length() == 5 );
+    REQUIRE( tb.offset() == 2 );
+  }
+
+  SECTION("Delete at the end of the first one")
+  {
+    tb.setOffset(2);
+    tb.removeAfterCursor();
+    REQUIRE( paragraphTexts(tb) == QStringList{ QStringLiteral("abcd|") } );
+    REQUIRE( tb.length() == 5 );
+    REQUIRE( tb.offset() == 2 );
+  }
+
+  SECTION("an empty paragraph, removed by Backspace or by Delete")
+  {
+    //"ab|", "|", "cd|": the empty one begins at 3
+    tb.setOffset(3);
+    tb.add(new Doc::DocParagraph(&document));
+    REQUIRE( paragraphTexts(tb) == (QStringList{ QStringLiteral("ab|"), QStringLiteral("|"), QStringLiteral("cd|") }) );
+
+    Doc::DocTextBlock other(&document);
+    other.add(makeParagraph(document, style, QStringLiteral("ab")));
+    other.add(new Doc::DocParagraph(&document));
+    other.add(makeParagraph(document, style, QStringLiteral("cd")));
+    REQUIRE( paragraphTexts(other) == paragraphTexts(tb) );
+
+    tb.setOffset(3);
+    tb.removeBeforeCursor();
+    REQUIRE( paragraphTexts(tb) == (QStringList{ QStringLiteral("ab|"), QStringLiteral("cd|") }) );
+    REQUIRE( tb.length() == 6 );
+
+    other.setOffset(3);
+    other.removeAfterCursor();
+    REQUIRE( paragraphTexts(other) == (QStringList{ QStringLiteral("ab|"), QStringLiteral("cd|") }) );
+    REQUIRE( other.length() == 6 );
+  }
+}
