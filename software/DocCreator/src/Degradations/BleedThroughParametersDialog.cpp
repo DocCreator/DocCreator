@@ -19,6 +19,12 @@ BleedThroughParametersDialog::BleedThroughParametersDialog(QWidget *parent)
   ui->setupUi(this);
 
   ui->nbIterSpinBox->setValue(_params.getNbIterations());
+  //B: the spin box takes no value below 1, and its valueChanged(1) came
+  // before the connection below: it showed 1 while the parameters kept 0.
+  // The preview then showed no bleed-through, and OK without touching the
+  // spin box applied none and saved the recto unchanged. The parameters
+  // take what the spin box shows.
+  _params.setNbIterations(ui->nbIterSpinBox->value());
 
   connect(
     ui->versoImagePathButton, SIGNAL(clicked()), this, SLOT(versoChosen()));
