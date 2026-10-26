@@ -16,17 +16,42 @@ VERSION=$2
 SRC_DIR=$3
 
 DMG=$NAME-$VERSION
+TEMP_DMG=pack.temp.dmg
 
-SIZE=$(du -ms $SRC_DIR | cut -f 1)
+#B: an error left the temporary image attached, and in the current
+# directory, where the next run failed, hdiutil create refusing to
+# overwrite it. It is detached and removed whatever happens.
+device=""
+cleanup() {
+    if [ -n "${device}" ] ; then
+	hdiutil detach "${device}" -force >/dev/null 2>&1 || true
+    fi
+    rm -f "${TEMP_DMG}"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+SIZE=$(du -ms "${SRC_DIR}" | cut -f 1)
 SIZE=$((SIZE + 20))
-hdiutil create -srcfolder "${SRC_DIR}" -volname "${DMG}" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -format UDRW -megabytes ${SIZE} pack.temp.dmg
-device=$(hdiutil attach -readwrite -noverify -noautoopen "pack.temp.dmg" | egrep '^/dev/' | sed 1q | awk '{print $1}')
+hdiutil create -ov -srcfolder "${SRC_DIR}" -volname "${DMG}" -fs HFS+ -fsargs "-c c=64,a=16,e=16" -format UDRW -megabytes ${SIZE} "${TEMP_DMG}"
+attached=$(hdiutil attach -readwrite -noverify -noautoopen "${TEMP_DMG}")
+device=$(echo "${attached}" | grep -E '^/dev/' | sed 1q | awk '{print $1}')
+#B: the volume was taken to be /Volumes/${DMG}, which it is not when a
+# volume of that name is already mounted: it is where it was mounted
+mount_point=$(echo "${attached}" | grep -E '/Volumes/' | sed 1q | sed 's|.*\(/Volumes/.*\)$|\1|')
+volume=$(basename "${mount_point}")
+
 #the layout of the window is set by Finder, which a continuous integration
 #runner cannot drive: the AppleEvent would only time out
-if [ -z "${CI}" ] ; then
+#B: was ${CI}, which "set -u" refused when CI was not set: the script
+# stopped there on every run outside a continuous integration
+if [ -z "${CI:-}" ] ; then
+#B: the window ended with "eject", after which chmod, then hdiutil detach,
+# failed on the volume ejected, and "set -e" stopped the script: it is
+# closed, and the volume detached below
 echo '
    tell application "Finder"
-     tell disk "'${DMG}'"
+     tell disk "'${volume}'"
            open
            set current view of container window to icon view
            set toolbar visible of container window to false
@@ -40,14 +65,14 @@ echo '
            set position of item "Applications" of container window to {375, 100}
            update without registering applications
            delay 5
-           eject
+           close
      end tell
    end tell
 ' | osascript
 fi
-chmod -Rf go-w /Volumes/"${DMG}"
+chmod -Rf go-w "${mount_point}"
 sync
 sync
-hdiutil detach ${device}
-hdiutil convert "pack.temp.dmg" -format UDZO -imagekey zlib-level=9 -o "${DMG}"
-rm -f pack.temp.dmg
+hdiutil detach "${device}"
+device=""
+hdiutil convert "${TEMP_DMG}" -ov -format UDZO -imagekey zlib-level=9 -o "${DMG}"
