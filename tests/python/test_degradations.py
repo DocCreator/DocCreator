@@ -467,3 +467,88 @@ class TestWhatTheConverterIsGiven:
         out_view = dc.blur(v, dc.BlurMethod.GAUSSIAN, 3)
         out_copy = dc.blur(np.ascontiguousarray(v), dc.BlurMethod.GAUSSIAN, 3)
         assert np.array_equal(out_view, out_copy)
+
+
+class TestThreads:
+    """The functions release the GIL while they run. They used to hold it:
+    python threads did not run during a degradation, and several threads
+    degrading images took as long as one."""
+
+    @staticmethod
+    def calls():
+        """Seeded calls, on images of every number of channels."""
+        calls = []
+        for channels in GOOD_SHAPES:
+            img = make_image(channels)
+            calls += [lambda img=img, name=name: call_with(img, name)
+                      for name in ONE_IMAGE_DEGRADATIONS]
+            calls += [
+                lambda img=img: dc.gddDegradation(img, STAINS, 3, dc.GDDInsertion.GDD_INSERT_AS_IS, True, SEED_A),
+                lambda img=img: dc.phantomCharacter(img, .5, PHANTOM_PATTERNS, SEED_A),
+                lambda img=img: dc.bleedThrough(img, img[::-1].copy(), 5, (0, 0), 1),
+            ]
+        return calls
+
+    def test_the_same_results_from_several_threads(self):
+        #without the GIL, the calls of several threads run at the same
+        #time, and share the converter, its numpy allocator, the globals of
+        #the library: each must still give what it gives alone
+        import threading
+        calls = self.calls()
+        expected = [call() for call in calls]
+        results = [None] * len(calls)
+        errors = []
+        num_threads = 8
+
+        def work(k):
+            try:
+                for _ in range(3):
+                    for j in range(k, len(calls), num_threads):
+                        results[j] = calls[j]()
+            except Exception as e:  # noqa: BLE001 -- reported below
+                errors.append(repr(e))
+
+        threads = [threading.Thread(target=work, args=(k,)) for k in range(num_threads)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert errors == []
+        for j, (a, b) in enumerate(zip(expected, results)):
+            assert np.array_equal(a, b), j
+
+    def test_python_threads_run_during_a_degradation(self):
+        #a thread counting while a degradation runs: about 2 counts when the
+        #GIL was held, the whole call long, more than 100 now. The work is
+        #made long enough on any machine for the two to be far apart.
+        import threading
+        import time
+        rng = np.random.default_rng(0)
+        front = rng.integers(0, 255, (300, 400, 3), dtype=np.uint8)
+        back = rng.integers(0, 255, (300, 400, 3), dtype=np.uint8)
+        iterations = 10
+        while True:
+            start = time.perf_counter()
+            dc.bleedThrough(front, back, iterations, (0, 0), 1)
+            if time.perf_counter() - start >= .2 or iterations >= 10000:
+                break
+            iterations *= 2
+
+        counts = 0
+        stop = threading.Event()
+
+        def count():
+            nonlocal counts
+            while not stop.is_set():
+                counts += 1
+                time.sleep(.001)
+
+        counter = threading.Thread(target=count)
+        counter.start()
+        time.sleep(.01)  #the counter is running
+        before = counts
+        dc.bleedThrough(front, back, iterations, (0, 0), 1)
+        during = counts - before
+        stop.set()
+        counter.join()
+        assert during > 20

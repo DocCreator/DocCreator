@@ -18,6 +18,19 @@
 
 namespace py = pybind11;
 
+/*
+  B: every degradation held the GIL, the multi-second ones too (gdd, the 3D
+  distortion, characterDegradation): python threads did not run while one
+  was computed, and several threads degrading images took as long as one.
+  Each function below releases it while it runs, once its arguments are
+  converted. That is safe: these are C++ functions, which touch no python
+  object; the numpy allocator of the converter takes the GIL itself
+  (cf. NumpyAllocator in ndarray_converter.cpp); the arguments are released,
+  and the result converted, with the GIL held again; and the 3D distortion
+  has a lock of its own.
+*/
+using releaseGIL = py::call_guard<py::gil_scoped_release>;
+
 
 PYBIND11_MODULE(DocCreatorPy, m) {
 
@@ -49,7 +62,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
   //--------------
 
-  m.def("bleedThrough", &dc::BleedThrough::bleedThrough, R"pbdoc(
+  m.def("bleedThrough", &dc::BleedThrough::bleedThrough, releaseGIL(), R"pbdoc(
 	Apply a bleed-through effect of a back image onto a front image.
 
 	The ink of the back of a page shows through its front: backImg
@@ -95,7 +108,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
     .value("MEDIAN", dc::BlurFilter::Method::MEDIAN, "median filter, cf. cv2.medianBlur()")
     .value("NORMAL", dc::BlurFilter::Method::NORMAL, "box filter, the mean of the kernel, cf. cv2.blur()");
   
-  m.def("blur", &dc::BlurFilter::blur, R"pbdoc(
+  m.def("blur", &dc::BlurFilter::blur, releaseGIL(), R"pbdoc(
 	Blur an image.
 
 	img must be of dtype uint8, with ndim 2, or ndim 3 and shape[2]
@@ -124,7 +137,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
  //  //--------------
 
-  m.def("degrade3D", &dc::Distortion3D::degrade3D, R"pbdoc(
+  m.def("degrade3D", &dc::Distortion3D::degrade3D, releaseGIL(), R"pbdoc(
 	Apply a 3D distortion to an image.
 
 	The image is mapped as a texture onto a 3D mesh of a scanned
@@ -177,7 +190,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("random") = true,
 	py::arg("seed") = py::none());
   
-  m.def("degrade3DN", &dc::Distortion3D::degrade3DN, R"pbdoc(
+  m.def("degrade3DN", &dc::Distortion3D::degrade3DN, releaseGIL(), R"pbdoc(
 	Apply numOutputImages 3D distortions to an image, and save them
 	as PNG images.
 
@@ -227,7 +240,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("seed") = py::none());
 
   m.def("degrade3DWithBackground",
-	&dc::Distortion3D::degrade3DWithBackground, R"pbdoc(
+	&dc::Distortion3D::degrade3DWithBackground, releaseGIL(), R"pbdoc(
 	Apply a 3D distortion to an image, with another image in the
 	background.
 
@@ -278,7 +291,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("seed") = py::none());
   
   m.def("degrade3DWithBackgroundN",
-	&dc::Distortion3D::degrade3DWithBackgroundN, R"pbdoc(
+	&dc::Distortion3D::degrade3DWithBackgroundN, releaseGIL(), R"pbdoc(
 	Apply numOutputImages 3D distortions to an image, with another
 	image in the background, and save them as PNG images.
 
@@ -344,7 +357,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
   
   m.def("elasticTransform",
-	&dc::ElasticDeformation::transform,  R"pbdoc(
+	&dc::ElasticDeformation::transform, releaseGIL(), R"pbdoc(
 	Apply an elastic deformation to an image.
 
 	A random displacement field, smoothed by a Gaussian, moves every
@@ -393,7 +406,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("seed") = py::none());
   
   m.def("elasticTransform2",
-	&dc::ElasticDeformation::transform2, R"pbdoc(
+	&dc::ElasticDeformation::transform2, releaseGIL(), R"pbdoc(
 	Apply a random affine transformation to an image, then an
 	elastic deformation.
 
@@ -455,7 +468,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
   
 
   m.def("gddDegradation",
-	&dc::GradientDomainDegradation::degradation, R"pbdoc(
+	&dc::GradientDomainDegradation::degradation, releaseGIL(), R"pbdoc(
 	Insert stain images at random positions into an image.
 
 	The stains are inserted with OpenCV seamlessClone(), as
@@ -517,7 +530,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
   // or the number of connected components ?
 
   m.def("gddCopyOnto",
-	&dc::GradientDomainDegradation::copyOnto, R"pbdoc(
+	&dc::GradientDomainDegradation::copyOnto, releaseGIL(), R"pbdoc(
 	Insert one stain image into an image, with OpenCV
 	seamlessClone().
 
@@ -556,7 +569,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
   //--------------
 
   m.def("characterDegradation",
-	&dc::GrayscaleCharsDegradation::degradation, R"pbdoc(
+	&dc::GrayscaleCharsDegradation::degradation, releaseGIL(), R"pbdoc(
 	Degrade the characters of an image.
 
 	The ink of the characters is degraded around seed points chosen
@@ -628,7 +641,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
     .value("CORNER_BOTTOMRIGHT", dc::HoleDegradation::HoleSide::CORNER_BOTTOMRIGHT, "bottom right corner")
     .value("CORNER_BOTTOMLEFT", dc::HoleDegradation::HoleSide::CORNER_BOTTOMLEFT, "bottom left corner");
 
-  m.def("addHole", &dc::HoleDegradation::addHole, R"pbdoc(
+  m.def("addHole", &dc::HoleDegradation::addHole, releaseGIL(), R"pbdoc(
 	Add a hole to an image, at a given position.
 
 	img and holePattern must be of dtype uint8, with ndim 2, or ndim
@@ -698,7 +711,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
   //B:TODO : getRandomPosition() : wrapper cv::Size
 
   m.def("addHoleAtRandom",
-	&dc::HoleDegradation::addHoleAtRandom, R"pbdoc(
+	&dc::HoleDegradation::addHoleAtRandom, releaseGIL(), R"pbdoc(
 	Add a hole to an image, at a random position.
 
 	A center hole is anywhere in the image. A border or corner hole
@@ -783,7 +796,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
 
   m.def("addGaussianNoise",
-	&dc::NoiseDegradation::addGaussianNoise, R"pbdoc(
+	&dc::NoiseDegradation::addGaussianNoise, releaseGIL(), R"pbdoc(
 	Add Gaussian-distributed additive noise to an image.
 
 	img must be of dtype uint8, with ndim 2, or ndim 3 and shape[2]
@@ -820,7 +833,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("seed") = py::none());
   
   m.def("addSpeckleNoise",
-	&dc::NoiseDegradation::addSpeckleNoise, R"pbdoc(
+	&dc::NoiseDegradation::addSpeckleNoise, releaseGIL(), R"pbdoc(
 	Add multiplicative (speckle) noise to an image: each pixel p
 	becomes p + n * p, where n is drawn from a Gaussian distribution.
 
@@ -857,7 +870,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("seed") = py::none());
   
   m.def("addSaltAndPepperNoise",
-	&dc::NoiseDegradation::addSaltAndPepperNoise, R"pbdoc(
+	&dc::NoiseDegradation::addSaltAndPepperNoise, releaseGIL(), R"pbdoc(
 	Add salt and pepper noise to an image: random pixels become
 	black (0) or white (255).
 
@@ -894,7 +907,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
   //--------------
 
   m.def("phantomCharacter",
-	&dc::PhantomCharacter::phantomCharacter, R"pbdoc(
+	&dc::PhantomCharacter::phantomCharacter, releaseGIL(), R"pbdoc(
 	Add phantom characters to an image: faint marks, taken from the
 	pattern images of phantomPatternsPath, pasted next to characters,
 	in the gaps between the characters of a word, as left by the ink
@@ -943,7 +956,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
   
    m.def("rotateFillColor",
-	&dc::RotationDegradation::rotateFillColor, R"pbdoc(
+	&dc::RotationDegradation::rotateFillColor, releaseGIL(), R"pbdoc(
 	Rotate an image, and fill the uncovered pixels with a color.
 
 	img must be of dtype uint8, with ndim 2, or ndim 3 and shape[2]
@@ -970,7 +983,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("color"));
 
    m.def("rotateFillImage",
-	&dc::RotationDegradation::rotateFillImage, R"pbdoc(
+	&dc::RotationDegradation::rotateFillImage, releaseGIL(), R"pbdoc(
 	Rotate an image, and fill the uncovered pixels with a background
 	image.
 
@@ -1000,7 +1013,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("backgroundImg"));
 
    m.def("rotateFillImageN",
-	&dc::RotationDegradation::rotateFillImageN, R"pbdoc(
+	&dc::RotationDegradation::rotateFillImageN, releaseGIL(), R"pbdoc(
 	Rotate an image, and fill the uncovered pixels with a background
 	image inserted several times, as a stack of pages.
 
@@ -1047,7 +1060,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
 
    m.def("rotateFillBorder",
-	&dc::RotationDegradation::rotateFillBorder, R"pbdoc(
+	&dc::RotationDegradation::rotateFillBorder, releaseGIL(), R"pbdoc(
 	Rotate an image, and fill the uncovered pixels by replicating
 	the image.
 
@@ -1074,7 +1087,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("borderMode") = dc::RotationDegradation::BorderReplication::WRAP);
    
    m.def("rotateFillInpaint1",
-	&dc::RotationDegradation::rotateFillInpaint1, R"pbdoc(
+	&dc::RotationDegradation::rotateFillInpaint1, releaseGIL(), R"pbdoc(
 	Rotate an image, and fill the uncovered pixels by inpainting
 	from the image.
 
@@ -1103,7 +1116,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("inpaintingRatio") = 0.05f);
    
    m.def("rotateFillInpaint2",
-	&dc::RotationDegradation::rotateFillInpaint2, R"pbdoc(
+	&dc::RotationDegradation::rotateFillInpaint2, releaseGIL(), R"pbdoc(
 	Rotate an image, and fill the uncovered pixels by inpainting
 	from a background image.
 
@@ -1137,7 +1150,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("backgroundImg"));
    
    m.def("rotateFillInpaint3",
-	&dc::RotationDegradation::rotateFillInpaint3, R"pbdoc(
+	&dc::RotationDegradation::rotateFillInpaint3, releaseGIL(), R"pbdoc(
 	Rotate an image, and fill the uncovered pixels by inpainting
 	from a background image, as rotateFillInpaint2() does, but the
 	rotated image is inserted into the background with
@@ -1178,7 +1191,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
     .value("LEFT", dc::ShadowBinding::Border::LEFT, "left border");
 
    m.def("shadowBinding",
-	&dc::ShadowBinding::shadowBinding, R"pbdoc(
+	&dc::ShadowBinding::shadowBinding, releaseGIL(), R"pbdoc(
 	Add the shadow of the binding along a border of an image, as a
 	page scanned from a bound book has, after the "non-linear
 	illumination model" of:
@@ -1220,7 +1233,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	py::arg("distance"), py::arg("intensity"), py::arg("angle"));
 
    m.def("shadowBinding2",
-	&dc::ShadowBinding::shadowBinding2, R"pbdoc(
+	&dc::ShadowBinding::shadowBinding2, releaseGIL(), R"pbdoc(
 	Add the shadow of the binding along a border of an image, of a
 	width relative to the image: distanceRatio times its width for
 	the left and right borders, times its height for the top and

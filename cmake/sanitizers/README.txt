@@ -69,6 +69,68 @@ ThreadSanitizer stops at startup, before the first test, when one matches
 two. That is why tsan.supp names libtbb.so and libtbbmalloc.so and not
 libtbb.
 
+ThreadSanitizer and the python module
+-------------------------------------
+
+The python module can be run under ThreadSanitizer too: its functions
+release the GIL, so python threads run the degradations at the same time
+(tests/python, TestThreads). The module is instrumented with the rest of
+the build; python, numpy and OpenCV are not, so a race that only involves
+them is not seen.
+
+  cmake -S . -B buildtsan -DBUILD_ONLY_DEGRADATIONS=ON -DBUILD_TESTING=ON \
+        -DBUILD_PYTHON_WRAPPER=ON -DSANITIZER=thread \
+        -DPython_EXECUTABLE=<python with numpy and pytest>
+  cmake --build buildtsan
+
+The interpreter is not built with the sanitiser, so its runtime has to be
+loaded before it, or importing the module fails.
+
+On macOS, with clang:
+
+  RT=$(clang -print-file-name=libclang_rt.tsan_osx_dynamic.dylib)
+
+macOS refuses to load a sanitiser runtime into a program signed with the
+hardened runtime ("Sanitizer load violates platform policy"), as the
+python of python.org is. Run a copy of the interpreter signed without it.
+The copy is Python.app/Contents/MacOS/Python of the framework, not
+bin/python3, which is only a launcher that runs the former:
+
+  F=/Library/Frameworks/Python.framework/Versions/3.13
+  cp $F/Resources/Python.app/Contents/MacOS/Python /tmp/tsanpython
+  codesign -f -s - /tmp/tsanpython
+
+The copy still loads the installed framework. The packages of a venv are
+given through PYTHONPATH:
+
+  DYLD_INSERT_LIBRARIES=$RT \
+  TSAN_OPTIONS=suppressions=$PWD/cmake/sanitizers/tsan.supp \
+  PYTHONPATH=$PWD/buildtsan/wrapper/python:<venv>/lib/python3.13/site-packages \
+  /tmp/tsanpython -m pytest tests/python
+
+DYLD_INSERT_LIBRARIES applies to every program started with it: run the
+interpreter directly, not through another program (a timeout wrapper,
+perl), which the runtime is then loaded into, and which aborts.
+
+On macOS, OpenCV hands its work over through libdispatch, which
+ThreadSanitizer intercepts there: the thread pool reports that tsan.supp
+drops on linux do not appear, with or without it.
+
+To check that the setup sees races at all, before trusting a quiet run,
+call an instrumented function that races, from two python threads:
+
+  printf 'long n;\nvoid f(void) { for (int i = 0; i < 100000; ++i) n++; }\n' > racy.c
+  clang -g -fsanitize=thread -shared racy.c -o libracy.dylib
+  DYLD_INSERT_LIBRARIES=$RT /tmp/tsanpython -c "import ctypes, threading; \
+    f = ctypes.CDLL('./libracy.dylib').f; \
+    t = [threading.Thread(target=f) for _ in range(2)]; \
+    [x.start() for x in t]; [x.join() for x in t]"
+
+It must print "WARNING: ThreadSanitizer: data race".
+
+On linux (not tried): LD_PRELOAD instead of DYLD_INSERT_LIBRARIES, with
+$(gcc -print-file-name=libtsan.so) for gcc; no code signature to remove.
+
 Leaks
 -----
 
