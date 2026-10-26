@@ -17,6 +17,67 @@
 
 #include "GLMesh.hpp"
 
+#if USE_NATIVE_OSMESA && ! defined(_WIN32)
+
+#include <cstdlib> //getenv
+#include <string>
+#include <dlfcn.h> //dladdr, dlopen
+#include <unistd.h> //access
+
+#include "OSMesaLibrary.h"
+
+/*
+  Defined here, and not in a file of its own: GLFW, which calls it, comes
+  after this library on the link line, and a linker that reads the archives
+  once only takes from them the objects already needed. This one is.
+*/
+extern "C" const char *
+dcOSMesaLibrary(void)
+{
+  //the names GLFW looks for, cf. glfw-<version>/src/osmesa_context.c
+#if defined(__APPLE__)
+  static const char *const NAMES[] = { "libOSMesa.8.dylib" };
+#else
+  static const char *const NAMES[] = { "libOSMesa.so.8", "libOSMesa.so.6" };
+#endif
+
+  //computed once: GLFW keeps the pointer for the whole of its call
+  static const std::string library = []() -> std::string {
+    const char *env = std::getenv("DOCCREATOR_OSMESA_LIBRARY");
+    if (env != nullptr && env[0] != '\0') {
+      return env;
+    }
+
+    Dl_info info;
+    if (dladdr(reinterpret_cast<void *>(&dcOSMesaLibrary), &info) != 0 &&
+	info.dli_fname != nullptr) {
+      std::string dir = info.dli_fname;
+      const std::string::size_type slash = dir.find_last_of('/');
+      dir = (slash == std::string::npos) ? std::string(".") : dir.substr(0, slash);
+      for (const char *name : NAMES) {
+	const std::string path = dir + "/" + name;
+	if (access(path.c_str(), R_OK) == 0) {
+	  return path;
+	}
+      }
+    }
+
+    //the first one the system finds, as GLFW would
+    for (const char *name : NAMES) {
+      void *handle = dlopen(name, RTLD_LAZY | RTLD_LOCAL);
+      if (handle != nullptr) {
+	dlclose(handle);
+	return name;
+      }
+    }
+    return NAMES[0];
+  }();
+
+  return library.c_str();
+}
+
+#endif //USE_NATIVE_OSMESA && ! _WIN32
+
 
 unsigned int GLRenderer::GLRenderer::ms_initialized = false;
 

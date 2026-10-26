@@ -104,6 +104,16 @@ IF(BUILD_WITH_OSMESA)
   #EXCLUDE_FROM_ALL: built for the renderer, not installed (cf. lzham above)
   ADD_SUBDIRECTORY(${GLFW_DIR} ${CMAKE_CURRENT_BINARY_DIR}/glfw EXCLUDE_FROM_ALL)
 
+  #B: GLFW opened OSMesa by its name only, which the system never searches
+  # for next to the program: the copy the python wheels bundle next to their
+  # module was not used. GLFW opens the library dcOSMesaLibrary() gives, cf.
+  # src/OSMesaLibrary.h; GLFW is C, so the header declaring it is included
+  # in its sources by the compiler. (No OSMesa build on Windows.)
+  IF(NOT WIN32)
+    TARGET_COMPILE_DEFINITIONS(glfw PRIVATE "_GLFW_OSMESA_LIBRARY=dcOSMesaLibrary()")
+    TARGET_COMPILE_OPTIONS(glfw PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/src/OSMesaLibrary.h)
+  ENDIF()
+
   SET(GLAD_GL_SRCS "${GLFW_DIR}/deps/glad/gl.h"
             "${GLFW_DIR}/deps/glad_gl.c")
 
@@ -202,6 +212,7 @@ IF(BUILD_WITH_OSMESA)
 
   SET(DISTORTION3D_HEADERS
       ./src/GLRenderer.hpp
+      ./src/OSMesaLibrary.h
       )
 
   SET(DISTORTION3D_SOURCES
