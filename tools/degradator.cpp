@@ -10,7 +10,10 @@
 
  */
 
+#include <algorithm>
 #include <cassert>
+#include <cctype>
+#include <exception>
 #include <iostream>
 #include <random>
 
@@ -120,10 +123,30 @@ saveImage(const cv::Mat &img,
   }
   filename = dc::makePath(outputDirectory, filename);
 
+  //B: cv::imwrite() throws on an empty image
+  if (img.empty()) {
+    std::cerr<<"ERROR: no image to save as: "<<filename<<"\n";
+    return;
+  }
   const bool writeOk = cv::imwrite(filename, img);
   if (! writeOk) {
     std::cerr<<"ERROR: unable to save output file: "<<filename<<"\n";
   }
+}
+
+//@return whether @a filename is a mesh file that degrade3D() reads
+static
+bool
+isMeshFile(const std::string &filename)
+{
+  const std::size_t pos = filename.find_last_of('.');
+  if (pos == std::string::npos) {
+    return false;
+  }
+  std::string ext = filename.substr(pos + 1);
+  std::transform(ext.begin(), ext.end(), ext.begin(),
+		 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  return ext == "brs" || ext == "obj";
 }
 
 
@@ -156,12 +179,22 @@ main(int argc, char *argv[])
     hole_patterns[2] = dc::listImageFiles(hole_patterns_dirs[2]);
   }
 
+  /*
+    B: every entry of the directory was taken for a mesh, the Background/
+    directory and an image there too: degrade3D() threw when one of them was
+    drawn, and the whole batch stopped.
+  */
   std::vector<std::string> meshList;
   if (do_3D) {
-    meshList = dc::listDirectory(MESHES_PATH);
+    for (const std::string &name : dc::listDirectory(MESHES_PATH)) {
+      if (isMeshFile(name)) {
+	meshList.push_back(name);
+      }
+    }
   }
 
-  for (size_t i=0; i<numImages; ++i) {
+  //the degradations of image i, called for each image below
+  auto degradeImage = [&](size_t i) {
 
     std::string suffixe = "";
 
@@ -170,7 +203,7 @@ main(int argc, char *argv[])
     cv::Mat currImg = cv::imread(imageFilename);
     if (currImg.empty()) {
       std::cerr<<"Warning: unable to load image file: "<<imageFilename<<"\n";
-      continue;
+      return;
     }
 
     if (do_bleedThrough) {
@@ -408,9 +441,29 @@ main(int argc, char *argv[])
       saveImage(currImg, outputImageDirectory, imageList[i], suffixe);
     }
     
+  };
+
+  /*
+    B: an exception of a degradation (an image or a mesh it refuses, cf. the
+    @throw of their headers) was not caught: the process was terminated, and
+    the images after it were not degraded. The image is skipped, and the
+    exit status says that some were.
+  */
+  size_t numFailures = 0;
+  for (size_t i=0; i<numImages; ++i) {
+    try {
+      degradeImage(i);
+    }
+    catch (const std::exception &e) {
+      std::cerr<<"ERROR: unable to degrade image file: "
+	       <<dc::makePath(inputImageDirectory, imageList[i])<<": "<<e.what()<<"\n";
+      ++numFailures;
+    }
   }
-  
 
-
+  if (numFailures > 0) {
+    std::cerr<<numFailures<<" of the "<<numImages<<" images could not be degraded\n";
+    return EXIT_FAILURE;
+  }
   return 0;
 }
