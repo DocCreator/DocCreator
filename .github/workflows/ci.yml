@@ -33,14 +33,17 @@ jobs:
               -DBUILD_PYTHON_WRAPPER=ON
 
           # BUILD_OTHER_PROGS: the 3D step of DocCreatorDegradator is only
-          # built with OSMesa.
+          # built with OSMesa. BUILD_PYTHON_WRAPPER: the python tests of
+          # the 3D distortion only render with OSMesa (they returned None
+          # for a mesh that could not be loaded, and nothing ran them).
           - name: degradations with OSMesa, gcc, Release
-            packages: libosmesa6-dev
+            packages: libosmesa6-dev python3-dev python3-numpy python3-pytest python3-build python3-setuptools python3-wheel
             cmake: >-
               -DCMAKE_BUILD_TYPE=Release
               -DBUILD_ONLY_DEGRADATIONS=ON
               -DBUILD_WITH_OSMESA=ON
               -DBUILD_OTHER_PROGS=ON
+              -DBUILD_PYTHON_WRAPPER=ON
 
           # tests/Degradations/testConcurrency.cpp calls every degradation
           # from eight threads at once: it was written for this job.

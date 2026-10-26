@@ -419,6 +419,25 @@ class TestTheOtherDegradations:
         out = dc.degrade3DWithBackground(img, MESH, background, True, SEED_A)
         assert out.shape == img.shape
 
+    @pytest.mark.parametrize("mesh", ["no_such_mesh.brs",
+                                      str(DATA / "Mesh" / "verticalColorBands.png")])
+    def test_degrade_3d_a_mesh_not_loaded_is_never_none(self, mesh):
+        #a mesh that could not be loaded gave an empty image, which the
+        #module returned as None: the caller failed later, on None.shape.
+        #With OSMesa, it raises; without, the image is given back.
+        img = make_image(3)
+        background = np.full((ROWS + 10, COLS + 10, 3), 120, dtype=np.uint8)
+        with_osmesa = not np.array_equal(dc.degrade3D(img, MESH, False, SEED_A), img)
+        calls = [lambda: dc.degrade3D(img, mesh, True, SEED_A),
+                 lambda: dc.degrade3DWithBackground(img, mesh, background, True, SEED_A)]
+        for call in calls:
+            if with_osmesa:
+                with pytest.raises(ValueError):
+                    call()
+            else:
+                out = call()
+                assert out is not None and out.shape == img.shape
+
 
 class TestWhatTheConverterIsGiven:
     """The ndarray converter also takes python numbers and tuples, which it
