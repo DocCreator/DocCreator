@@ -3,11 +3,29 @@
 #include <algorithm>
 #include <iostream>
 #include <limits>
+#include <memory>
+#include <vector>
 
 #include <QDebug>
 #include <QXmlStreamReader>
 
 namespace IOManager {
+
+namespace {
+  //@return the elements of @a elements, which the caller now owns
+  template <typename T>
+  QList<T *>
+  releaseAll(std::vector<std::unique_ptr<T>> &elements)
+  {
+    QList<T *> list;
+    list.reserve(static_cast<int>(elements.size()));
+    for (std::unique_ptr<T> &e : elements) {
+      list.append(e.release());
+    }
+    elements.clear();
+    return list;
+  }
+} //anonymous namespace
 XMLDocumentLoader::XMLDocumentLoader(const QString &input)
   : DocumentLoader(input)
   , _reader(std::make_unique<QXmlStreamReader>(_input))
@@ -208,15 +226,19 @@ XMLDocumentLoader::buildTextBlock()
   tb->setMarginRight(readIntAttribute(QStringLiteral("marginRight"), 0));
 
   //Reading textblock content from xml
+  //B: the paragraphs were added one by one, in a time in n^2: they are
+  // appended all at once, cf Node::appendElements()
+  std::vector<std::unique_ptr<Doc::DocParagraph>> paragraphs;
   while (!(_reader->tokenType() == QXmlStreamReader::EndElement &&
            _reader->name() == QLatin1String("textBlock")) &&
          !_reader->atEnd()) {
     if (_reader->name() == QLatin1String("paragraph") &&
         _reader->tokenType() == QXmlStreamReader::StartElement) {
-      tb->add(buildParagraph().release());
+      paragraphs.push_back(buildParagraph());
     }
     _reader->readNext();
   }
+  tb->appendElements(releaseAll(paragraphs));
 
   return tb;
 }
@@ -230,15 +252,17 @@ XMLDocumentLoader::buildParagraph()
   p->setTabulationSize(readIntAttribute(QStringLiteral("tabulationSize"), 0));
 
   //Reading textblock content from xml
+  std::vector<std::unique_ptr<Doc::DocString>> strings;
   while (!(_reader->tokenType() == QXmlStreamReader::EndElement &&
            _reader->name() == QLatin1String("paragraph")) &&
          !_reader->atEnd()) {
     if (_reader->name() == QLatin1String("string") &&
         _reader->tokenType() == QXmlStreamReader::StartElement) {
-      p->add(buildString().release());
+      strings.push_back(buildString());
     }
     _reader->readNext();
   }
+  p->appendElements(releaseAll(strings)); //cf buildTextBlock()
 
   return p;
 }
@@ -262,15 +286,17 @@ XMLDocumentLoader::buildString()
   auto s = std::make_unique<Doc::DocString>(style, _output);
 
   //Reading textblock content from xml
+  std::vector<std::unique_ptr<Doc::DocCharacter>> characters;
   while (!(_reader->tokenType() == QXmlStreamReader::EndElement &&
            _reader->name() == QLatin1String("string")) &&
          !_reader->atEnd()) {
     if (_reader->name() == QLatin1String("char") &&
         _reader->tokenType() == QXmlStreamReader::StartElement) {
-      s->add(buildCharacter().release());
+      characters.push_back(buildCharacter());
     }
     _reader->readNext();
   }
+  s->appendElements(releaseAll(characters)); //cf buildTextBlock()
 
   return s;
 }

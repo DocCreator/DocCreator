@@ -1,4 +1,6 @@
+#include <chrono>
 #include <iostream>
+#include <memory>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -628,4 +630,37 @@ TEST_CASE( "Testing document XML loading, in any order" )
     REQUIRE( displays(toXml(doc)) == QString(QChar(0xE9)) + QStringLiteral("b") );
     delete doc;
   }
+}
+
+/*
+  The loader added the paragraphs of a text block one by one, and each
+  addition walked all the paragraphs already there: loading took a time in
+  n^2, 8.5 s for 20,000 paragraphs (in Release), minutes for a document of
+  a few MB, and the fuzzer of the loader timed out. They are appended at
+  once now, in a time in n: 40,000 take less than half a second, and would
+  take about 35 s the old way. The limit leaves room for the slow builds
+  (sanitizers, coverage).
+*/
+TEST_CASE( "Testing the loading time of a long text block" )
+{
+  const int numParagraphs = 40000;
+  QString paragraphs;
+  paragraphs.reserve(numParagraphs * 200);
+  for (int i = 0; i < numParagraphs; ++i) {
+    paragraphs += makeParagraph(QStringLiteral("a"), i);
+  }
+  const QString content = makeTextBlockDocument(paragraphs);
+
+  const auto start = std::chrono::steady_clock::now();
+  std::unique_ptr<Doc::Document> doc(loadXml(QStringLiteral("tmp_doc_long_block.xml"), content));
+  const double seconds =
+    std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+  QFile::remove(QStringLiteral("tmp_doc_long_block.xml"));
+
+  REQUIRE( doc != nullptr );
+  const QList<Doc::DocTextBlock *> &blocks = doc->currentPage()->getTextBlocks();
+  REQUIRE( blocks.size() == 1 );
+  REQUIRE( blocks.at(0)->getParagraphs().size() == numParagraphs );
+  INFO( "loaded in " << seconds << " s" );
+  REQUIRE( seconds < 15. );
 }

@@ -31,6 +31,7 @@ namespace Doc
         void add(const QList<DocString*> &l);
         void add(DocParagraph* e) override;
         void add(const QList<DocParagraph*> &l) override;
+        void appendElements(const QList<DocParagraph*> &l) override;
 
         //void removeBeforeCursor();
         //void removeAfterCursor();

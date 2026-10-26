@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include <memory>
+
 #include <QString>
 
 #include "models/doc/doccharacter.h"
@@ -733,4 +735,88 @@ TEST_CASE( "Testing DocComponentBlock::add() of a zone, at the cursor" )
     REQUIRE( block.length() == 5 );
     REQUIRE( block.offset() == 5 );
   }
+}
+
+/*
+  appendElements() is what the loader of a document uses instead of add(),
+  which walked all the elements already there for each one added: loading
+  a text block took a time in n^2. It has to leave each node as the same
+  add()s, one after the other, would: the same elements, lengths and
+  cursors, so that the first edit after loading behaves the same.
+*/
+TEST_CASE( "Testing appendElements(), as add() at the end" )
+{
+  Doc::Document document;
+  Doc::DocStyle *style = makeStyle(document, QStringLiteral("default"));
+
+  //the paragraphs, each a list of strings, the second one empty
+  const QList<QStringList> texts = {
+    { QStringLiteral("ab"), QStringLiteral("c") },
+    {},
+    { QStringLiteral("def") },
+    { QStringLiteral("g"), QStringLiteral("hi"), QStringLiteral("j") },
+  };
+
+  const auto build = [&](bool bulk) {
+    auto *tb = new Doc::DocTextBlock(&document);
+    QList<Doc::DocParagraph *> paragraphs;
+    for (const QStringList &strings : texts) {
+      auto *p = new Doc::DocParagraph(&document);
+      QList<Doc::DocString *> docStrings;
+      for (const QString &text : strings) {
+        auto *s = new Doc::DocString(style, &document);
+        QList<Doc::DocCharacter *> characters;
+        for (const QChar &c : text) {
+          characters.append(new Doc::DocCharacter(QString(c), 0, &document));
+        }
+        if (bulk) {
+          s->appendElements(characters);
+        }
+        else {
+          for (Doc::DocCharacter *c : characters) s->add(c);
+        }
+        docStrings.append(s);
+      }
+      if (bulk) {
+        p->appendElements(docStrings);
+      }
+      else {
+        for (Doc::DocString *s : docStrings) p->add(s);
+      }
+      paragraphs.append(p);
+    }
+    if (bulk) {
+      tb->appendElements(paragraphs);
+    }
+    else {
+      for (Doc::DocParagraph *p : paragraphs) tb->add(p);
+    }
+    return tb;
+  };
+
+  //the lengths and the cursors of every node, from the block down
+  const auto state = [](const Doc::DocTextBlock *tb) {
+    QList<int> values = { tb->length(), tb->offset() };
+    for (const Doc::DocParagraph *p : tb->getParagraphs()) {
+      values << -1 << p->length() << p->offset();
+      for (const Doc::DocString *s : p->getStrings()) {
+        values << s->length() << s->offset();
+      }
+    }
+    return values;
+  };
+
+  std::unique_ptr<Doc::DocTextBlock> added(build(false));
+  std::unique_ptr<Doc::DocTextBlock> appended(build(true));
+  REQUIRE( added->length() == 3 + 1 + 0 + 1 + 3 + 1 + 4 + 1 );
+  REQUIRE( state(appended.get()) == state(added.get()) );
+  REQUIRE( paragraphTexts(*appended) == paragraphTexts(*added) );
+
+  //and the cursor is where an edit expects it
+  for (Doc::DocTextBlock *tb : { added.get(), appended.get() }) {
+    tb->setOffset(5);
+    tb->add(new Doc::DocCharacter(QStringLiteral("X"), 0, &document));
+  }
+  REQUIRE( state(appended.get()) == state(added.get()) );
+  REQUIRE( paragraphTexts(*appended) == paragraphTexts(*added) );
 }

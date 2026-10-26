@@ -143,6 +143,15 @@ namespace Doc
 	this->add(e);
     }
 
+    void DocTextBlock::appendElements(const QList<DocParagraph*> &l)
+    {
+        NodeOfNodes<DocParagraph>::appendElements(l);
+        //add() puts the cursor after each paragraph it adds at the end, which
+        // also puts the cursor of each paragraph before it at its end: done
+        // once for all of them
+        this->setOffset(this->length());
+    }
+
     void DocTextBlock::add(DocParagraph* e)
     {
         DocParagraph* next = nextElement();

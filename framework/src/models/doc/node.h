@@ -30,6 +30,18 @@ namespace Doc
         virtual void add(T* element) = 0;
         virtual void add(const QList<T*> &list) = 0;
 
+        /*
+          Append @a elements, which are new to this node and not null, at
+          its end, and take ownership of them: what add() does for each of
+          them, one after the other, with the cursor at the end -- as a
+          document is loaded -- but in one pass.
+          B: the loader added the elements one by one, and each add()
+          walked all the elements already there (offset(), setOffset(),
+          the test of a duplicate): loading a text block of n paragraphs
+          took a time in n^2, 8.5 s for 20,000.
+        */
+        virtual void appendElements(const QList<T*> &elements);
+
         virtual int removeBeforeCursor() = 0;
         virtual int removeAfterCursor() = 0;
         virtual int removeSelection();
@@ -209,6 +221,20 @@ namespace Doc
         _elements.insert(pos, element);
         _index = pos+1;
         setLength(length() + element->length());
+    }
+
+    template< class T >
+    void Node<T>::appendElements(const QList<T*> &elements)
+    {
+        //what insertElement() does at the end, for each of them
+        int addedLength = 0;
+        for (T* element : elements) {
+            assert(element != nullptr);
+            _elements.append(element);
+            addedLength += element->length();
+        }
+        _index = _elements.count();
+        setLength(length() + addedLength);
     }
 
     template< class T >
