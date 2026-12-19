@@ -1,6 +1,7 @@
 #include "fontfilemanager.h"
 
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -47,6 +48,19 @@ FontFileManager::writeFont(const Models::Font *font, const QString &filepath)
   return fontToBinary(font, filepath);
 }
 
+/*
+  B: the anchors of a letter were taken as they were read: a NaN or an
+  infinite one ("nan" in an XML file, or any value in a binary one) made
+  the layout compute NaN positions, and convert them to int: undefined
+  behaviour. Such a letter is not read.
+*/
+static bool
+hasFiniteAnchors(const Models::Character *ch)
+{
+  return std::isfinite(ch->getUpLine()) && std::isfinite(ch->getBaseLine()) &&
+         std::isfinite(ch->getLeftLine()) && std::isfinite(ch->getRightLine());
+}
+
 Models::Font *
 FontFileManager::fontFromXml(const QString &filepath)
 {
@@ -84,7 +98,12 @@ FontFileManager::fontFromXml(const QString &filepath)
 
           Models::Character *ch = characterFromXml(reader);
           ch->setCharacterValue(s);
-          if (ch->getCharacterDataCount() == 0) {
+          if (!hasFiniteAnchors(ch)) {
+            std::cerr << "Warning: letter \"" << s.toStdString()
+                      << "\" has an anchor that is not a finite number in font file: "
+                      << filepath.toStdString() << "\n";
+            delete ch;
+          } else if (ch->getCharacterDataCount() == 0) {
             std::cerr << "Warning: No picture found for letter \""
                       << s.toStdString()
                       << "\"\n in font file: " << filepath.toStdString()
@@ -745,11 +764,22 @@ FontFileManager::fontFromBinary(const QString &filepath)
       if (in.status() != QDataStream::Ok) {
 	break;
       }
+      //B: a null image (a QImage written null, or one QDataStream could
+      // not read) was kept, and drawn or degraded as a letter
+      if (img.isNull()) {
+	continue;
+      }
       Models::CharacterData *charData = new Models::CharacterData(img, id);
       ch->add(charData);
     }
 
-    if (ch->getCharacterDataCount() == 0) {
+    if (!hasFiniteAnchors(ch)) {
+      std::cerr << "Warning: letter \"" << s.toStdString()
+		<< "\" has an anchor that is not a finite number in font file: "
+		<< filepath.toStdString() << "\n";
+      delete ch;
+    }
+    else if (ch->getCharacterDataCount() == 0) {
       std::cerr << "Warning: No picture found for letter \""
 		<< s.toStdString()
 		<< "\"\n in font file: " << filepath.toStdString()

@@ -80,8 +80,7 @@ HoleDegradationDialog::getCornerHolePatternsPath()
 }
 
 /*
-  Get list of files in directory @a dirName.
-  Directories "." and ".." are removed from the list.
+  Get list of the image files in directory @a dirName (by their extension).
 */
 QStringList
 HoleDegradationDialog::getDirectoryList(const QString &dirName)
@@ -89,7 +88,10 @@ HoleDegradationDialog::getDirectoryList(const QString &dirName)
   //B: the first two entries were dropped, taken to be "." and "..": a file
   // whose name sorts before "." (#1.png, -a.png) was dropped instead, and
   // ".." kept, and later loaded as an image
-  return QDir(dirName).entryList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
+  //B: any file was listed (a README, a .DS_Store), and loaded as an image:
+  // the null image made the degradation throw
+  return QDir(dirName).entryList(
+    getReadImageFilterList(), QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
 }
 
 HoleDegradationDialog::HoleDegradationDialog(QWidget *parent)

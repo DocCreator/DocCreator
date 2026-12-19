@@ -532,3 +532,54 @@ TEST_CASE("keepOnlyLargestCC keeps the vertices of the largest component")
     }
   }
 }
+
+TEST_CASE("optimizeTriangleOrdering keeps a vertex no triangle uses")
+{
+  //B: the unused vertex kept the index -1, and was written at 3*(-1),
+  // out of the vertex array
+  Mesh m;
+  m.allocateVertices(4);
+  m.allocateNormals();
+  m.allocateTexCoords();
+  m.allocateTriangles(1);
+  for (uint32_t i = 0; i < 4; ++i) {
+    for (int k = 0; k < 3; ++k) {
+      m.vertices[3 * i + k] = static_cast<float>(10 * i + k);
+      m.normals[3 * i + k] = static_cast<float>(100 + 10 * i + k);
+    }
+    m.texCoords[2 * i + 0] = static_cast<float>(i);
+    m.texCoords[2 * i + 1] = static_cast<float>(-1 - static_cast<int>(i));
+  }
+  //vertex 1 is not used
+  m.triangles[0] = 3;
+  m.triangles[1] = 0;
+  m.triangles[2] = 2;
+  const Mesh before = m;
+
+  m.optimizeTriangleOrdering();
+
+  REQUIRE(m.numVertices() == 4);
+  REQUIRE(m.numTriangles() == 1);
+  //every vertex is kept, once
+  std::vector<bool> found(4, false);
+  for (uint32_t i = 0; i < 4; ++i) {
+    const uint32_t old = static_cast<uint32_t>(m.vertices[3 * i]) / 10;
+    REQUIRE(old < 4);
+    REQUIRE_FALSE(found[old]);
+    found[old] = true;
+    for (int k = 0; k < 3; ++k) {
+      REQUIRE(m.vertices[3 * i + k] == before.vertices[3 * old + k]);
+      REQUIRE(m.normals[3 * i + k] == before.normals[3 * old + k]);
+    }
+    REQUIRE(m.texCoords[2 * i + 0] == before.texCoords[2 * old + 0]);
+    REQUIRE(m.texCoords[2 * i + 1] == before.texCoords[2 * old + 1]);
+  }
+  //the unused vertex is the last one
+  REQUIRE(m.vertices[3 * 3] == before.vertices[3 * 1]);
+  //the triangle has the same vertices
+  for (int k = 0; k < 3; ++k) {
+    REQUIRE(m.triangles[k] < 3);
+    const float x = m.vertices[3 * m.triangles[k]];
+    REQUIRE((x == 0.f || x == 20.f || x == 30.f));
+  }
+}

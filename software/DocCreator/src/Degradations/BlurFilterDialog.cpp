@@ -76,8 +76,7 @@ BlurFilterDialog::getBlurExamplesPath()
 }
 
 /*
-  Get list of files in directory @a dirName.
-  Directories "." and ".." are removed from the list.
+  Get list of the image files in directory @a dirName (by their extension).
 */
 QStringList
 BlurFilterDialog::getDirectoryList(const QString &dirName)
@@ -85,7 +84,10 @@ BlurFilterDialog::getDirectoryList(const QString &dirName)
   //B: the first two entries were dropped, taken to be "." and "..": a file
   // whose name sorts before "." (#1.png, -a.png) was dropped instead, and
   // ".." kept, and later loaded as an image
-  return QDir(dirName).entryList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
+  //B: any file was listed (a README, a .DS_Store), and loaded as an image:
+  // the null image made the degradation throw
+  return QDir(dirName).entryList(
+    getReadImageFilterList(), QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
 }
 
 BlurFilterDialog::BlurFilterDialog(QWidget *parent)
@@ -234,11 +236,16 @@ BlurFilterDialog::exampleChosen()
   if (_currentExample < 0 || _currentExample >= _examples.size())
     return;
 
-  _exampleChosen = _currentExample;
-
   QString path =
     QDir(getBlurExamplesPath()).absoluteFilePath(_examples.at(_currentExample));
   QImage exampleImg(path);
+  //B: an example that could not be read, or no original image, made
+  // getRadiusFourier() or searchFitFourier() throw, and the exception
+  // terminated the program
+  if (exampleImg.isNull() || _originalImg.isNull())
+    return;
+
+  _exampleChosen = _currentExample;
 
   _kernelSize = dc::BlurFilter::searchFitFourier(_originalImg, dc::BlurFilter::getRadiusFourier(exampleImg));
 
@@ -635,13 +642,17 @@ BlurFilterDialog::kernelSizeChanged(int kernelSize)
       _exampleChosen !=
         -1) //if advanced options are used and an example is chosen
   {
-    const int radiusFourier = dc::BlurFilter::getRadiusFourier(_blurredImg);
     const QString path = QDir(getBlurExamplesPath())
                            .absoluteFilePath(_examples.at(_exampleChosen));
     const QImage exampleImg = QImage(path);
-    const int radiusExample = dc::BlurFilter::getRadiusFourier(exampleImg);
+    //B: getRadiusFourier() threw on a null image
+    const bool readable = !exampleImg.isNull() && !_blurredImg.isNull();
+    const int radiusFourier =
+      readable ? dc::BlurFilter::getRadiusFourier(_blurredImg) : 0;
+    const int radiusExample =
+      readable ? dc::BlurFilter::getRadiusFourier(exampleImg) : 0;
 
-    if (radiusFourier > radiusExample - dc::BlurFilter::INTERVAL_FOURIER &&
+    if (readable && radiusFourier > radiusExample - dc::BlurFilter::INTERVAL_FOURIER &&
         radiusFourier < radiusExample + dc::BlurFilter::INTERVAL_FOURIER) {
       ui->fitLabel->setVisible(true);
     }

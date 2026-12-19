@@ -8,6 +8,15 @@ IF(NOT BUILD_ONLY_DEGRADATIONS)
   add_subdirectory(Utils)
 ENDIF()
 
+#the application and the other programs are not built with
+#BUILD_ONLY_DEGRADATIONS
+IF(TARGET DocCreatorApp)
+  add_subdirectory(App)
+ENDIF()
+IF(TARGET DrawCCsLib)
+  add_subdirectory(DrawCCs)
+ENDIF()
+
 #Distortion3DMesh is only built when the 3D distortion is
 IF(TARGET Distortion3DMesh)
   add_subdirectory(Mesh)

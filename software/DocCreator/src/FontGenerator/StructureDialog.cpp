@@ -106,7 +106,10 @@ StructureDialog::loremIpsum()
   std::vector<cv::Rect> blocks = getBlocks();
 
   Models::Font *font = Context::FontContext::instance()->getCurrentFont();
-  assert(font);
+  //B: was only asserted: null when no font is loaded
+  if (font == nullptr) {
+    return;
+  }
 
   auto style = new Doc::DocStyle(font->getName(), font->getName());
   Doc::Document *doc = _ctrl->getDocument();

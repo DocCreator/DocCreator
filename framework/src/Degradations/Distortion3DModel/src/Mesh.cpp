@@ -533,6 +533,16 @@ Mesh::optimizeTriangleOrdering()
     assert(newVIndices[m.triangles[i]] < numVertices());
     m.triangles[i] = newVIndices[m.triangles[i]];
   }
+  //B: a vertex no triangle uses kept the index INVALID, and was written
+  // at 3*INVALID, out of the arrays. Such vertices are kept, after the
+  // others.
+  for (uint32_t i = 0; i < numVertices(); ++i) {
+    if (newVIndices[i] == INVALID) {
+      newVIndices[i] = vi;
+      ++vi;
+    }
+  }
+  assert(vi == numVertices());
 
   for (uint32_t i = 0; i < numVertices(); ++i) {
     const uint32_t oldInd = i;

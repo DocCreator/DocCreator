@@ -2685,14 +2685,15 @@ Assistant::BleedThrough_setupGUIImages()
 void
 Assistant::BleedThrough_updateBleedImageMin(int nbIter, bool fromZero)
 {
-  assert(!_BleedThrough_rectoImgSmall.isNull() &&
-         !_BleedThrough_versoImgSmall.isNull());
-  assert(!_BleedThrough_rectoImgPart.isNull() &&
-         !_BleedThrough_versoImgPart.isNull());
+  //B: were only asserted: bleedThroughInc() threw on images that were
+  // null (none could be read) or of different sizes
+  if (_BleedThrough_rectoImgPart.isNull() ||
+      _BleedThrough_versoImgPart.isNull() ||
+      _BleedThrough_rectoImgPart.size() != _BleedThrough_versoImgPart.size()) {
+    return;
+  }
   assert(ui->BleedMinPreviewLabel);
   assert(ui->BleedMaxPreviewLabel);
-  assert(_BleedThrough_rectoImgPart.size() ==
-         _BleedThrough_versoImgPart.size());
 
   const int prevNbIter = this->_BleedThrough_bleedMin;
   int lNbIter = 0;
@@ -2739,13 +2740,14 @@ Assistant::BleedThrough_nbIterationsMinChanged()
 void
 Assistant::BleedThrough_updateBleedImageMax(int nbIter, bool fromZero)
 {
-  assert(!_BleedThrough_rectoImgSmall.isNull() &&
-         !_BleedThrough_versoImgSmall.isNull());
-  assert(!_BleedThrough_rectoImgPart.isNull() &&
-         !_BleedThrough_versoImgPart.isNull());
+  //B: were only asserted: bleedThroughInc() threw on images that were
+  // null (none could be read) or of different sizes
+  if (_BleedThrough_rectoImgPart.isNull() ||
+      _BleedThrough_versoImgPart.isNull() ||
+      _BleedThrough_rectoImgPart.size() != _BleedThrough_versoImgPart.size()) {
+    return;
+  }
   assert(ui->BleedMaxPreviewLabel);
-  assert(_BleedThrough_rectoImgPart.size() ==
-         _BleedThrough_versoImgPart.size());
 
   const int prevNbIter = this->_BleedThrough_bleedMax;
   int lNbIter = 0;
@@ -3440,6 +3442,11 @@ Assistant::Shadow_setupGUIImages()
 void
 Assistant::Shadow_setPreview(dc::ShadowBinding::Border border)
 {
+  //B: no preview image (none could be read)
+  if (_Shadow_rectoImgShad.isNull()) {
+    return;
+  }
+
   const float distanceRatio =
     ui->shad_width->value() / (float)ui->shad_width->maximum();
   const float intensity =
@@ -3744,6 +3751,11 @@ Assistant::Phantom_OptionCheckedPhant()
 void
 Assistant::Phantom_apply(float occurenceProbability)
 {
+  //B: no preview image (none could be read)
+  if (_Phantom_rectoImgPartPhant.isNull()) {
+    return;
+  }
+
   dc::PhantomCharacterQ phant(
     _Phantom_rectoImgPartPhant,
     occurenceProbability,
@@ -4008,13 +4020,17 @@ void
 Assistant::Blur_PageChanged()
 {
   if (ui->BlurPage->isChecked()) {
-    int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
-    std::cout << "Blur: kernelSize=" << kernelSize << " in [" << blurMin() << "; "
-              << blurMax() << "]" << std::endl;
-    QImage blurTmp = dc::BlurFilter::blur(
-      _Blur_rectoImgBlur, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
-    ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(blurTmp));
-    ui->BlurPreviewLabel->setMinimumSize(blurTmp.size());
+    //B: the preview image is null when no image could be read: blur()
+    // threw, and the exception terminated the program
+    if (!_Blur_rectoImgBlur.isNull()) {
+      int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
+      std::cout << "Blur: kernelSize=" << kernelSize << " in [" << blurMin() << "; "
+                << blurMax() << "]" << std::endl;
+      QImage blurTmp = dc::BlurFilter::blur(
+        _Blur_rectoImgBlur, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+      ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(blurTmp));
+      ui->BlurPreviewLabel->setMinimumSize(blurTmp.size());
+    }
     _Blur_PageEnable = true;
   } else {
     Blur_CheckedPattern1();
@@ -4088,6 +4104,10 @@ Assistant::Blur_setupGUIImages()
 void
 Assistant::Blur_CheckedPattern1()
 {
+  //B: no preview image (none could be read): makePattern() threw
+  if (_Blur_rectoImgBlur.isNull()) {
+    return;
+  }
   if (ui->CheckPattern1->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
     QImage pattern =
@@ -4124,6 +4144,10 @@ Assistant::Blur_CheckedPattern1()
 void
 Assistant::Blur_CheckedPattern2()
 {
+  //B: no preview image (none could be read): makePattern() threw
+  if (_Blur_rectoImgBlur.isNull()) {
+    return;
+  }
   if (ui->CheckPattern2->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
     QImage pattern = dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
@@ -4157,6 +4181,10 @@ Assistant::Blur_CheckedPattern2()
 void
 Assistant::Blur_CheckedPattern3()
 {
+  //B: no preview image (none could be read): makePattern() threw
+  if (_Blur_rectoImgBlur.isNull()) {
+    return;
+  }
   if (ui->CheckPattern3->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
     QImage pattern =
@@ -4191,6 +4219,10 @@ Assistant::Blur_CheckedPattern3()
 void
 Assistant::Blur_CheckedPattern4()
 {
+  //B: no preview image (none could be read): makePattern() threw
+  if (_Blur_rectoImgBlur.isNull()) {
+    return;
+  }
   if (ui->CheckPattern4->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
     QImage pattern =
@@ -4226,6 +4258,10 @@ Assistant::Blur_CheckedPattern4()
 void
 Assistant::Blur_CheckedPattern5()
 {
+  //B: no preview image (none could be read): makePattern() threw
+  if (_Blur_rectoImgBlur.isNull()) {
+    return;
+  }
   if (ui->CheckPattern5->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
     QImage pattern =
@@ -4260,6 +4296,10 @@ Assistant::Blur_CheckedPattern5()
 void
 Assistant::Blur_CheckedPattern6()
 {
+  //B: no preview image (none could be read): makePattern() threw
+  if (_Blur_rectoImgBlur.isNull()) {
+    return;
+  }
   if (ui->CheckPattern6->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
     QImage pattern =
@@ -5219,6 +5259,11 @@ void
 Assistant::Hole_updatePreview()
 {
   Hole_OptionCheckedHole();
+
+  //B: no preview image (none could be read): the scales were infinite
+  if (_Hole_rectoImgHole.isNull() || _Hole_ImgHoleOriginal.isNull()) {
+    return;
+  }
 
   QImage imgDeg = _Hole_rectoImgHole.copy();
 

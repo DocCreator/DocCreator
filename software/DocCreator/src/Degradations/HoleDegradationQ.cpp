@@ -69,7 +69,12 @@ namespace dc {
     
     QImage addHoleAtRandom(const QImage &imgOriginal, const QImage &pattern, float ratioOutside, int size, HoleType type, HoleSide side, const QColor &color, const QImage &pageBelow, int width, float intensity)
     {
-      
+      //B: as in addHole(): a pattern that could not be loaded gave an empty
+      // matrix, on which cv::cvtColor() below threw. No hole is made.
+      if (pattern.isNull()) {
+	return imgOriginal;
+      }
+
       const cv::Mat matOriginal = Convertor::getCvMat(imgOriginal);
       cv::Mat matBelow;
       if (!pageBelow.isNull()) {

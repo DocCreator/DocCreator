@@ -355,8 +355,9 @@ DocumentController::setOffset(int value)
   _view->setOffset(currentTextBlock->offset());
 
   Doc::DocStyle *currentStyle = currentTextBlock->getStyle();
+  //B: getCurrentFont() is null when no font is loaded
   if (currentStyle != nullptr &&
-      (Context::FontContext::instance()->getCurrentFont()->getName() !=
+      (Context::FontContext::instance()->getCurrentFontName() !=
        currentStyle->getFontName())) {
     Context::FontContext::instance()->setCurrentFont(
       currentStyle->getFontName());

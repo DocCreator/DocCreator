@@ -1135,7 +1135,16 @@ DocCreator::applyShadowBinding()
             &changer,
             SLOT(changeBackGroundImage(QImage)));
 
-    deg.apply();
+    //B: an exception of the degradation went through this slot, and
+    // terminated the program: the document was lost.
+    try {
+      deg.apply();
+    }
+    catch (const std::exception &e) {
+      QMessageBox::critical(this, tr("Shadow binding"),
+                            tr("Unable to apply the shadow: %1")
+                              .arg(QString::fromLocal8Bit(e.what())));
+    }
   }
 }
 
@@ -1218,7 +1227,19 @@ DocCreator::applyCharacterDegradationModel()
       indepentSpotsRatio = .2f;
       overlappingSpotsRatio = .3f;
     }
-    QImage dst = dc::CharactersDegradation::degradation(img, level, indepentSpotsRatio, overlappingSpotsRatio);
+    //B: an exception went through this slot, and terminated the program
+    // (the busy cursor was not restored either)
+    QImage dst;
+    try {
+      dst = dc::CharactersDegradation::degradation(img, level, indepentSpotsRatio, overlappingSpotsRatio);
+    }
+    catch (const std::exception &e) {
+      QGuiApplication::restoreOverrideCursor();
+      QMessageBox::critical(this, "Grayscale Degradation Model",
+                            tr("Unable to degrade the characters: %1")
+                              .arg(QString::fromLocal8Bit(e.what())));
+      return;
+    }
 
     const bool writeOk = dst.save(dialog.getOutputFilename());
 
@@ -1246,11 +1267,23 @@ DocCreator::applyGradientDomainDegradation()
   if (dialog.exec()) {
     QGuiApplication::setOverrideCursor(Qt::BusyCursor);
 
-    QImage dst = dc::GradientDomainDegradation::degradation(img,
-							    dialog.getStainImagesPath(),
-							    dialog.getNumStains(),
-							    dialog.getInsertType(),
-							    dialog.getDoRotations());
+    //B: an exception went through this slot, and terminated the program
+    // (the busy cursor was not restored either)
+    QImage dst;
+    try {
+      dst = dc::GradientDomainDegradation::degradation(img,
+                                                       dialog.getStainImagesPath(),
+                                                       dialog.getNumStains(),
+                                                       dialog.getInsertType(),
+                                                       dialog.getDoRotations());
+    }
+    catch (const std::exception &e) {
+      QGuiApplication::restoreOverrideCursor();
+      QMessageBox::critical(this, "Gradient Domain Degradation",
+                            tr("Unable to apply the stains: %1")
+                              .arg(QString::fromLocal8Bit(e.what())));
+      return;
+    }
 
     const bool writeOk = dst.save(dialog.getOutputFilename());
 

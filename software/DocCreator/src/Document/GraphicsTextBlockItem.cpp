@@ -517,8 +517,9 @@ GraphicsTextBlockItem::mouseReleaseEvent(QGraphicsSceneMouseEvent *event)
   if (style == nullptr) {
     return;
   }
+  //B: getCurrentFont() is null when no font is loaded
   if (style->getFontName() !=
-      Context::FontContext::instance()->getCurrentFont()->getName()) {
+      Context::FontContext::instance()->getCurrentFontName()) {
     Models::Font *font =
       Context::FontContext::instance()->getFont(style->getFontName());
     if (font != nullptr) {

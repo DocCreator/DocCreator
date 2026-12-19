@@ -414,7 +414,6 @@ SET(
   src/FontEditor/CharEditLineItem.cpp
   src/FontEditor/FontEditorView.cpp
   src/FontEditor/CharEditView.cpp
-  src/main.cpp
   src/Document/GraphicsBlockItem.cpp
   src/Document/GraphicsTestBlockItem.cpp
   src/Document/GraphicsImageBlockItem.cpp
@@ -505,6 +504,7 @@ SET(
 
 SET( LIBNAME DocCreatorQ )
 SET( PROGNAME DocCreator )
+SET( APPLIBNAME DocCreatorApp )
 
 IF( APPLE )
   SET( MACOSX_BUNDLE_ICON_FILE adoc.icns )
@@ -575,8 +575,22 @@ SET_TARGET_PROPERTIES(${LIBNAME} PROPERTIES
   CXX_EXTENSIONS NO
   )
 
-ADD_EXECUTABLE(${PROGNAME} ${DocCreator_sources} ${DocCreator_headers} ${DocCreator_rcs} ${WIN_RESOURCE_FILE})
-TARGET_INCLUDE_DIRECTORIES(${PROGNAME} PRIVATE ${FRAMEWORK_INCLUDE_DIRS} ${DOC3D_INCLUDE_DIRS} $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/GenerateDocument> ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${Lept_INCLUDE_DIRS} ${Tesseract_INCLUDE_DIRS})
+#The application but its main(), in a library that the tests (tests/App)
+#link too.
+ADD_LIBRARY(${APPLIBNAME} STATIC ${DocCreator_sources} ${DocCreator_headers})
+TARGET_INCLUDE_DIRECTORIES(${APPLIBNAME} PUBLIC ${FRAMEWORK_INCLUDE_DIRS} ${DOC3D_INCLUDE_DIRS} $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/GenerateDocument> ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${Lept_INCLUDE_DIRS} ${Tesseract_INCLUDE_DIRS})
+TARGET_LINK_LIBRARIES(${APPLIBNAME} PUBLIC ${EXTRA_LIBS} ${LIBNAME})
+TARGET_COMPILE_OPTIONS(${APPLIBNAME} PRIVATE ${WARNING_FLAGS})
+SET_TARGET_PROPERTIES(${APPLIBNAME} PROPERTIES
+  CXX_STANDARD 17
+  CXX_STANDARD_REQUIRED YES
+  CXX_EXTENSIONS NO
+  )
+IF(BUILD_TESSERACT)
+  add_dependencies(${APPLIBNAME} tesseractLib)
+ENDIF(BUILD_TESSERACT)
+
+ADD_EXECUTABLE(${PROGNAME} src/main.cpp ${DocCreator_rcs} ${WIN_RESOURCE_FILE})
 SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES INSTALL_RPATH "${PROG_RPATH}")
 TARGET_COMPILE_OPTIONS(${PROGNAME} PRIVATE ${WARNING_FLAGS})
 #for --version (cf main.cpp)
@@ -589,7 +603,7 @@ SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES
 # Cf http://www.kitware.com/blog/home/post/510
 #As CMAKE_MACOSX_RPATH is defined to 1,
 # Cmake  will automatically add an RPATH to this executable which is the absolute location of libDocCreator in the build tree.
-TARGET_LINK_LIBRARIES(${PROGNAME} ${EXTRA_LIBS} ${LIBNAME})
+TARGET_LINK_LIBRARIES(${PROGNAME} ${APPLIBNAME})
 #TARGET_LINK_LIBRARIES(${PROGNAME} ${ALL_LIBS})
 
 

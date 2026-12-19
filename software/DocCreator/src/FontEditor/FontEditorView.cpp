@@ -51,8 +51,8 @@ void
 FontEditorView::setCenterChar(Models::Character *ch)
 {
   _ch = ch;
-  _chCenterFontName =
-    Context::FontContext::instance()->getCurrentFont()->getName();
+  //B: getCurrentFont() is null when no font is loaded
+  _chCenterFontName = Context::FontContext::instance()->getCurrentFontName();
   _scene->setCenterChar(ch);
 }
 

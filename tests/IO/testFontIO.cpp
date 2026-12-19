@@ -1,4 +1,5 @@
 #include <functional>
+#include <limits>
 #include <memory>
 #include <type_traits>
 #include <iostream>
@@ -126,8 +127,10 @@ testSimple()
       IOManager::FontFileManager::fontToBinary(font.get(), tmpFilename2);
     REQUIRE( writeOk2 );
 
+    //B: read tmpFilename1, the XML file, again: the binary file was never
+    // read back
     const std::unique_ptr<Models::Font> font3(
-      IOManager::FontFileManager::fontFromXml(tmpFilename1));
+      IOManager::FontFileManager::fontFromBinary(tmpFilename2));
     REQUIRE( font3 != nullptr );
     REQUIRE( checkEqual(font.get(), font3.get()) ); //check binary I/O
     
@@ -252,6 +255,64 @@ testCorrupt()
     REQUIRE( font != nullptr );
     REQUIRE( font->getCharacters().size() == 1 );
     REQUIRE( font->getCharacter(QStringLiteral("a"))->getRandomCharacterData().getImage().width() == 4 );
+    delete font;
+  }
+
+  SECTION("a letter whose anchors are not finite numbers")
+  {
+    //B: the NaN was kept, and the layout converted NaN positions to int
+    const QString filename =
+      writeBOF(QStringLiteral("tmp_corrupt_nan.bof"),
+	       [](QDataStream &out) {
+		 out << QStringLiteral("nan");
+		 out << uint32_t(3);            //three characters
+		 const qreal nan = std::numeric_limits<qreal>::quiet_NaN();
+		 const qreal inf = std::numeric_limits<qreal>::infinity();
+		 const struct { const char *s; qreal base, right; } letters[] = {
+		   { "a", nan, 10 }, { "b", 20, inf }, { "c", 20, 10 } };
+		 for (const auto &l : letters) {
+		   out << QString::fromLatin1(l.s);
+		   out << qreal(10) << l.base << qreal(0) << l.right;
+		   out << uint32_t(1);          //one version
+		   out << int(0);               //its id
+		   out << QImage(4, 4, QImage::Format_ARGB32);
+		 }
+	       });
+    Models::Font *font = IOManager::FontFileManager::fontFromBinary(filename);
+    REQUIRE( font != nullptr );
+    REQUIRE( font->getCharacter(QStringLiteral("a")) == nullptr );
+    REQUIRE( font->getCharacter(QStringLiteral("b")) == nullptr );
+    REQUIRE( font->getCharacter(QStringLiteral("c")) != nullptr );
+    delete font;
+  }
+
+  SECTION("a null image is not a version of a letter")
+  {
+    //B: it was kept, and drawn or degraded as a letter
+    const QString filename =
+      writeBOF(QStringLiteral("tmp_corrupt_nullimage.bof"),
+	       [](QDataStream &out) {
+		 out << QStringLiteral("null");
+		 out << uint32_t(2);            //two characters
+		 out << QStringLiteral("a");    //a null image, and a 4x4 one
+		 out << qreal(10) << qreal(20) << qreal(0) << qreal(10);
+		 out << uint32_t(2);
+		 out << int(0) << QImage();
+		 out << int(1) << QImage(4, 4, QImage::Format_ARGB32);
+		 out << QStringLiteral("b");    //a null image only
+		 out << qreal(10) << qreal(20) << qreal(0) << qreal(10);
+		 out << uint32_t(1);
+		 out << int(0) << QImage();
+	       });
+    Models::Font *font = IOManager::FontFileManager::fontFromBinary(filename);
+    REQUIRE( font != nullptr );
+    const Models::Character *a = font->getCharacter(QStringLiteral("a"));
+    REQUIRE( a != nullptr );
+    REQUIRE( a->getCharacterDataCount() == 1 );
+    REQUIRE( a->getCharacterData(0) == nullptr );
+    REQUIRE( a->getCharacterData(1) != nullptr );
+    REQUIRE( a->getCharacterData(1)->getImage().width() == 4 );
+    REQUIRE( font->getCharacter(QStringLiteral("b")) == nullptr );
     delete font;
   }
 }
@@ -446,6 +507,26 @@ TEST_CASE( "Testing a corrupt XML font file" )
     const QString filename = writeXml(QStringLiteral("tmp_corrupt_truncated.of"),
 				      full.left(full.size() - letterB.size() / 2));
     REQUIRE( IOManager::FontFileManager::fontFromXml(filename) == nullptr );
+  }
+
+  SECTION("a letter whose anchors are not finite numbers")
+  {
+    //B: the NaN was kept, and the layout converted NaN positions to int
+    const QString filename = writeXml(QStringLiteral("tmp_corrupt_nan.of"),
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+      "<font name=\"nan\">\n" +
+      QByteArray(letterB).replace("char=\"b\"", "char=\"a\"")
+        .replace("<baseLine>100</baseLine>", "<baseLine>nan</baseLine>") +
+      QByteArray(letterB).replace("char=\"b\"", "char=\"c\"")
+        .replace("<rightLine>100</rightLine>", "<rightLine>inf</rightLine>") +
+      letterB +
+      "</font>\n");
+    Models::Font *font = IOManager::FontFileManager::fontFromXml(filename);
+    REQUIRE( font != nullptr );
+    REQUIRE( font->getCharacter(QStringLiteral("a")) == nullptr );
+    REQUIRE( font->getCharacter(QStringLiteral("c")) == nullptr );
+    REQUIRE( font->getCharacter(QStringLiteral("b")) != nullptr );
+    delete font;
   }
 }
 

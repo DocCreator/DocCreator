@@ -13,6 +13,7 @@ public:
   explicit RandomElement(QObject *parent = nullptr);
 
   //B: return value in [min; max]
+  // (min when @a max is less than @a min)
   virtual int randomInt(int min, int max)
   {
     static int Init = 0;
@@ -21,6 +22,11 @@ public:
     if (Init == 0) {
       srand(time(nullptr));
       Init = 1;
+    }
+    //B: the modulo by max - min + 1 was a division by zero for max ==
+    // min - 1 (randomInt(0, list.size() - 1) on an empty list)
+    if (max < min) {
+      return min;
     }
     rc = (rand() % (max - min + 1) + min);
 
