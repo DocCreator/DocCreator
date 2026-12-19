@@ -1,5 +1,6 @@
 #include <functional>
 #include <memory>
+#include <type_traits>
 #include <iostream>
 
 #include <QDataStream>
@@ -539,3 +540,37 @@ TEST_CASE( "Testing the font saves keep the previous file on an error" )
   }
   QDir(dir).removeRecursively();
 }
+
+/*
+  A font of the name of one already loaded replaced it, and the one
+  replaced was deleted: whatever held it, or one of its characters (the
+  characters drawn in a document), was left dangling. It is refused, and
+  stays the caller's.
+*/
+TEST_CASE( "Testing FontContext::addFont with the name of a loaded font" )
+{
+  Context::FontContext *context = Context::FontContext::instance();
+  context->clear();
+
+  Models::Font *first = makeFont(QStringLiteral("a"));
+  REQUIRE( context->addFont(first) );
+  context->setCurrentFont(first->getName());
+  const Models::Character *drawn = first->getCharacter(QStringLiteral("a"));
+  REQUIRE( drawn != nullptr );
+
+  std::unique_ptr<Models::Font> second(makeFont(QStringLiteral("b")));
+  REQUIRE( second->getName() == first->getName() );
+  REQUIRE_FALSE( context->addFont(second.get()) );
+
+  //the font loaded first is still there, and still the current one
+  REQUIRE( context->getFont(first->getName()) == first );
+  REQUIRE( context->getCurrentFont() == first );
+  REQUIRE( context->getNumberOfFonts() == 1 );
+  REQUIRE( drawn->getCharacterValue() == QStringLiteral("a") ); //not deleted
+
+  context->clear();
+}
+
+//they own raw pointers: a copy would delete them twice
+static_assert(!std::is_copy_constructible_v<Models::Font> && !std::is_copy_assignable_v<Models::Font>);
+static_assert(!std::is_copy_constructible_v<Models::Character> && !std::is_copy_assignable_v<Models::Character>);

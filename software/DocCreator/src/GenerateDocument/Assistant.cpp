@@ -86,6 +86,11 @@ static void
 restoreFonts(const QString &prevCurrFontName,
              const QList<Models::Font *> &prevFonts)
 {
+  //B: the fonts the assistant loaded were left in the context, and a font
+  // of the user replaced the one of its name: FontContext::addFont() now
+  // refuses it. They are deleted first: the assistant, which used them, is
+  // gone when this is called.
+  Context::FontContext::instance()->clear();
   for (Models::Font *f : prevFonts) {
     Context::FontContext::instance()->addFont(f);
   }
@@ -1338,7 +1343,9 @@ Assistant::updateListFont(const QString &fontPath)
       continue;
     }
     _fontPaths.insert(font->getName(), filePath);
-    fontContext->addFont(font);
+    if (!fontContext->addFont(font)) { //cf the test of _fontPaths above
+      delete font;
+    }
   }
 
   QStringList list = Context::FontContext::instance()->getFontNames();

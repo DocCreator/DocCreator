@@ -19,6 +19,12 @@ namespace Doc
         explicit Node(Document* document);
         ~Node();
 
+        //B: the copies, implicit, shared the elements owned, and both deleted
+        // them: a copy by value was a double free. Nodes are cloned, cf
+        // clone(), not copied.
+        Node(const Node &) = delete;
+        Node &operator=(const Node &) = delete;
+
         virtual Node<T>* clone() = 0;
 
         virtual QList<T*> getElements() const { return _elements; }

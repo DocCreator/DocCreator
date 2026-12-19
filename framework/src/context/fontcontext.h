@@ -31,8 +31,12 @@ public:
 
   void addFontsFromFiles(const QStringList &fontFiles); //B
 
-  //Take ownership of added @a font.
-  void addFont(Models::Font *font);
+  /*
+    Add @a font, and take ownership of it, unless a font of its name is
+    there already: it is then refused, and stays the caller's.
+    @return whether it was added.
+  */
+  bool addFont(Models::Font *font);
 
   //warning: client responsibility to delete returned font.
   Models::Font *removeFont(const QString &fontName);

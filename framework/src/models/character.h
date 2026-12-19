@@ -30,6 +30,11 @@ public:
    */
   ~Character();
 
+  //B: the copies, implicit, shared the raw pointers owned, and both
+  // deleted them: a copy by value was a double free. They are not copied.
+  Character(const Character &) = delete;
+  Character &operator=(const Character &) = delete;
+
   /**
    * Add Character @a cd if not already present. A null @a cd is ignored.
    *

@@ -74,8 +74,10 @@ FontContext::addFontsFromFiles(const QStringList &fontFiles)
   FontContext *inst = instance();
   for (const QString &file : fontFiles) {
     Models::Font *font = IOManager::FontFileManager::readFont(file);
-    if (font != nullptr)
-      inst->addFont(font);
+    //the font of a file whose name is already loaded is not kept: nothing
+    // points into it yet
+    if (font != nullptr && !inst->addFont(font))
+      delete font;
   }
 
   assert(checkInvariant());
@@ -102,26 +104,26 @@ FontContext::clear()
   assert(checkInvariant());
 }
 
-void
+/*
+  B: a font of the name of one already there replaced it, and the one
+  replaced was deleted, without a notification: whatever still held it, or
+  one of its characters (the characters drawn in a document), was left
+  dangling. It is refused, and the caller, who knows whether anything
+  points into it, decides what to do with it.
+*/
+bool
 FontContext::addFont(Models::Font *font)
 {
   assert(font);
-  FontMap::iterator it = _fontMap.find(font->getName());
-  if (it != _fontMap.end()) {
-    const bool mustChangeCurrentFont = (_currentFont == it.value());
-    delete it
-      .value(); //B: should we notify observers before deletion ???? Or should we use shared_ptr ???
-    it.value() = font;
-    if (mustChangeCurrentFont) {
-      _currentFont = nullptr;
-      setCurrentFont(
-        font->getName()); //B: can only be called once the font has been added.
-    }
-  } else {
-    _fontMap.insert(font->getName(), font);
-    //B:TODO: we should notify !?
+  if (_fontMap.contains(font->getName())) {
+    qWarning() << "FontContext: a font named" << font->getName()
+               << "is already loaded";
+    return false;
   }
+  _fontMap.insert(font->getName(), font);
+  //B:TODO: we should notify !?
   assert(checkInvariant());
+  return true;
 }
 
 Models::Font *

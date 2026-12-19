@@ -8,6 +8,7 @@
 #endif            //TIMING
 
 #include <QCursor>
+#include <QDebug>
 #include <QFile>
 #include <QGuiApplication>
 #include <QImageReader>
@@ -16,6 +17,10 @@
 #include "context/backgroundcontext.h"
 #include "context/documentcontext.h"
 #include "context/fontcontext.h"
+//B: not included: Font was incomplete here, and "delete removeFont(...)"
+// did not call its destructor (undefined behaviour, which leaked the
+// characters and the images of the fonts of every generation)
+#include "models/font.h"
 #include "core/configurationmanager.h"
 #include "models/doc/page.h"
 #include <Lipsum4Qt.hpp>
@@ -281,7 +286,13 @@ restoreFonts(const QString &prevCurrFontName,
              const QList<Models::Font *> &prevFonts)
 {
   for (Models::Font *f : prevFonts) {
-    Context::FontContext::instance()->addFont(f);
+    //the fonts of the generation are deleted before: a font of the user is
+    // not refused. If it were, it is not deleted, as the document of the
+    // user may point into it.
+    if (!Context::FontContext::instance()->addFont(f)) {
+      qWarning() << "RandomDocumentCreator: unable to restore the font"
+                 << f->getName();
+    }
   }
   if (!prevCurrFontName.isEmpty()) {
     Context::FontContext::instance()->setCurrentFont(prevCurrFontName);

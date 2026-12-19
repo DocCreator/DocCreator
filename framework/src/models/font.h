@@ -19,6 +19,11 @@ public:
 
   ~Font();
 
+  //B: the copies, implicit, shared the raw pointers owned, and both
+  // deleted them: a copy by value was a double free. They are not copied.
+  Font(const Font &) = delete;
+  Font &operator=(const Font &) = delete;
+
 
   /**
      Check if a Character @a c is already present in font.

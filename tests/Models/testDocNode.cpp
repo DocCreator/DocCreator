@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <memory>
+#include <type_traits>
 
 #include <QString>
 
@@ -883,3 +884,10 @@ TEST_CASE( "Testing the merge of two paragraphs of a DocTextBlock" )
     REQUIRE( other.length() == 6 );
   }
 }
+
+//the nodes own their elements: a copy would delete them twice. They are
+//cloned, cf clone().
+static_assert(!std::is_copy_constructible_v<Doc::DocString> && !std::is_copy_assignable_v<Doc::DocString>);
+static_assert(!std::is_copy_constructible_v<Doc::DocParagraph> && !std::is_copy_assignable_v<Doc::DocParagraph>);
+static_assert(!std::is_copy_constructible_v<Doc::DocTextBlock> && !std::is_copy_assignable_v<Doc::DocTextBlock>);
+static_assert(!std::is_copy_constructible_v<Doc::DocComponentBlock> && !std::is_copy_assignable_v<Doc::DocComponentBlock>);
