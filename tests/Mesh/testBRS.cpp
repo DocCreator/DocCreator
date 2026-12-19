@@ -370,4 +370,24 @@ TEST_CASE("decodeBRSData")
     REQUIRE_FALSE(decodeBRSData(type, numVertices, numTriangles, nullptr, 0, m));
     REQUIRE(isEmpty(m));
   }
+
+  SECTION("a value that is not finite")
+  {
+    //B: a NaN made the bounding box of the mesh, and then every vertex, NaN
+    // in unitize(), and an infinite value gave it a scale of 0; a NaN normal
+    // or texture coordinate gave a NaN colour
+    const size_t floatsStart = sizeof(size_t) + indicesSize;
+    const size_t vertices = 0;
+    const size_t texCoords = size_t(numVertices) * 3;
+    const size_t normals = texCoords + size_t(numVertices) * 2;
+    for (const size_t first : { vertices, texCoords, normals }) {
+      for (const float bad : { std::numeric_limits<float>::quiet_NaN(),
+                               std::numeric_limits<float>::infinity() }) {
+        INFO("float " << first + 4 << " set to " << bad);
+        std::vector<unsigned char> d = data;
+        memcpy(d.data() + floatsStart + (first + 4) * sizeof(float), &bad, sizeof(float));
+        REQUIRE(refused(type, numVertices, numTriangles, d));
+      }
+    }
+  }
 }

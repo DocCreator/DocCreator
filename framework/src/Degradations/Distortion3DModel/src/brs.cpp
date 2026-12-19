@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath> //isfinite
 #include <cstring> //memcpy
 #include <fstream>
 #include <new> //bad_alloc
@@ -684,6 +685,19 @@ decodeBRSDataAux(int type,
   }
 
   assert(static_cast<size_t>(cBUF - data) == totalSize);
+
+  //B: the values were not checked: one NaN vertex made the bounding box of
+  // the mesh NaN in Mesh::unitize(), and then every vertex; an infinite one
+  // gave it a scale of 0; a NaN normal or texture coordinate, NaN colours
+  const auto allFinite = [](const std::vector<float> &values) {
+    return std::all_of(values.begin(), values.end(),
+                       [](float v) { return std::isfinite(v); });
+  };
+  if (!allFinite(mesh.vertices) || !allFinite(mesh.texCoords) ||
+      !allFinite(mesh.normals)) {
+    return false;
+  }
+
   assert(mesh.isValid());
 
   return true;

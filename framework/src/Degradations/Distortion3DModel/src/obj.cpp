@@ -337,6 +337,19 @@ readOBJ(const std::string &filename, Mesh &mesh)
             //}
           }
         }
+
+        //B: a face of more than three vertices, without texture
+        // coordinates nor normals, had its first three read and the others
+        // ignored: it lost triangles, and the mesh had holes. Only
+        // triangles are read, as the count of the slashes above already
+        // requires of a face with texture coordinates or normals.
+        ss >> std::ws;
+        if (!ss.eof()) {
+          std::cerr << "OBJ: only triangles are handled, not the face of line: "
+                    << line << "\n";
+          mesh.clear();
+          return false;
+        }
         ++fi;
       }
     }

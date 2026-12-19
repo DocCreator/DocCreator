@@ -87,6 +87,30 @@ TEST_CASE( "Testing readOBJ" )
     REQUIRE_FALSE( mesh.isValid() );
   }
 
+  SECTION("a face of more than three vertices is refused")
+  {
+    //B: three indices were read, and the rest ignored: the quad lost its
+    // second triangle, and the mesh had a hole. (With texture coordinates
+    // or normals, the count of the slashes refused it already.)
+    const std::string filename = writeFile(
+      "tmp_testOBJ_quad.obj",
+      std::string(VERTICES) +
+      "f 1 2 4 3\n");
+    Mesh mesh;
+    REQUIRE_FALSE( readOBJ(filename, mesh) );
+    REQUIRE_FALSE( mesh.isValid() );
+  }
+
+  SECTION("a triangle in a file with Windows line ends is read")
+  {
+    const std::string filename = writeFile(
+      "tmp_testOBJ_crlf.obj",
+      "v 0 0 0\r\nv 1 0 0\r\nv 0 1 0\r\nf 1 2 3\r\n");
+    Mesh mesh;
+    REQUIRE( readOBJ(filename, mesh) );
+    REQUIRE( mesh.numTriangles() == 1 );
+  }
+
   SECTION("a face line with no index is refused")
   {
     //std::string(line, 2) threw std::out_of_range on the line "f"
