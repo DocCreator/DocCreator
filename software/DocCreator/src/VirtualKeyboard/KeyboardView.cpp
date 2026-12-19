@@ -106,9 +106,23 @@ KeyboardView::keyPressEvent(QKeyEvent *e)
     if (_controlButtons.contains(controlKey)) {
       processControlButton(controlKey);
     } else {
+      /*
+        B: the button found was clicked, which typed its character in the
+        mode of the keyboard, set by Shift only: with Caps Lock, "A" found
+        the button of "a" and "A", and typed "a"; with another layout of the
+        system, a character of another mode of the button was found, and
+        the one of the current mode was typed. The character found is the
+        one typed, if the font has it.
+      */
       auto it2 = _characterButtonViews.find(charKeyboardCode);
-      if (it2 != _characterButtonViews.end() && it2.value()->isEnabled()) {
-        it2.value()->buttonClicked();
+      if (it2 != _characterButtonViews.end()) {
+        const int fontCode = it2.value()->getFontCodeValue(charKeyboardCode);
+        const Models::Font *font =
+          Context::FontContext::instance()->getCurrentFont();
+        if (fontCode != -1 && font != nullptr &&
+            font->getCharacter(codePointToString(fontCode)) != nullptr) {
+          processCharButton(charKeyboardCode, fontCode);
+        }
       }
     }
   }

@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPixmap>
+#include <QSignalBlocker>
 
 #include "appconstants.h"
 #include "core/configurationmanager.h"
@@ -633,11 +634,24 @@ HoleDegradationDialog::findBound(dc::HoleDegradation::HoleType type,
   }
 }
 
+/*
+  B: the ranges were set with the signals of the sliders connected: a range
+  that excluded the current value moved it, and its slot replaced the
+  position sideChanged() had just computed, before it was given to the
+  slider, and made the result image again, at each step. (The positions
+  sideChanged() computes being on the bounds of the ranges, the clamped
+  value was the same in the cases tried.) The signals are blocked, the
+  position is the one the sliders could take, and the result image is made
+  once, by the caller.
+*/
 void
 HoleDegradationDialog::updateSliders()
 {
   int minH, maxH, minV, maxV;
   findBound(_type, minH, maxH, minV, maxV, _side, _patternImg);
+
+  const QSignalBlocker blockHorizontal(ui->horizontalSlider);
+  const QSignalBlocker blockVertical(ui->verticalSlider);
 
   ui->horizontalSlider->setMinimum(minH);
   ui->horizontalSlider->setMaximum(maxH);
@@ -648,6 +662,9 @@ HoleDegradationDialog::updateSliders()
   ui->verticalSlider->setSliderPosition(_vertical);
   ui->horizontalSlider->setValue(_horizontal);
   ui->horizontalSlider->setSliderPosition(_horizontal);
+
+  _vertical = ui->verticalSlider->value();
+  _horizontal = ui->horizontalSlider->value();
 }
 
 void

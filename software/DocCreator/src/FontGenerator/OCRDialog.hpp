@@ -37,6 +37,8 @@ public:
 
   bool eventFilter(QObject *watched, QEvent *event) override;
 
+  //@return the file the font was saved to, or an empty string if it was
+  // not (the dialog was cancelled, or the writing failed, which is said)
   QString saveFont();
 
   Models::Font *getFont() const;
@@ -93,7 +95,7 @@ protected:
   void updateAlphabet();
   void computeBaselines();
   void rebinarizeCurrentLetter();
-  void writeFont(const QString &filename) const;
+  bool writeFont(const QString &filename) const;
 
   cv::Mat getLetterViewFromMask(const cv::Mat &original,
                                 const cv::Mat &mask) const;

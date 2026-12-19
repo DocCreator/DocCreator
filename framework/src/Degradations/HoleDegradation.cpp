@@ -524,8 +524,12 @@ namespace dc {
 
       //std::cerr<<"hole w="<<holeW<<" h="<<holeH<<" ; image w="<<imgW<<" h="<<imgH<<"\n";
 
-      const int rw = std::max(static_cast<int>(holeW * ratioOutside), 1);
-      const int rh = std::max(static_cast<int>(holeH * ratioOutside), 1);
+      //B: ratioOutside, which is not checked for a center hole, which does
+      // not use it, was still converted: a NaN made the casts below
+      // undefined
+      const float ratio = (type == HoleType::CENTER) ? 0.f : ratioOutside;
+      const int rw = std::max(static_cast<int>(holeW * ratio), 1);
+      const int rh = std::max(static_cast<int>(holeH * ratio), 1);
       
       if (type == dc::HoleDegradation::HoleType::CORNER) {
 	//holePattern is oriented to be top-left corner.

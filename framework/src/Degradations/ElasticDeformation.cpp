@@ -340,9 +340,12 @@ namespace dc {
       cv::warpAffine(img, img2, M, img.size(), interpolationCV, borderModeCV,
 		     cv::Scalar(0, 0, 0));
 
-      //B: the generator is seeded again for the elastic part: with a seed,
-      // the result stays reproducible.
-      return transform(img2, alpha, sigma, borderMode, interpolation, map_x, map_y, seed);
+      //B: the elastic part was given the same seed: its draws were the
+      // ones of the affine part, again, and the two were correlated. Its
+      // seed is drawn from this generator: with a seed, the result stays
+      // reproducible.
+      const uint32_t elasticSeed = rng.next();
+      return transform(img2, alpha, sigma, borderMode, interpolation, map_x, map_y, elasticSeed);
     }
 
     cv::Mat transform2(const cv::Mat &img, float alpha, float sigma, float alphaAffine,

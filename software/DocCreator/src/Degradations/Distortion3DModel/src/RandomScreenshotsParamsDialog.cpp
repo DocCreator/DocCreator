@@ -23,6 +23,13 @@ static const double DEFAULT_MIN_PHI = -0.8;
 static const double DEFAULT_MAX_PHI = 0.8;
 static const double DEFAULT_MIN_THETA = -0.8;
 static const double DEFAULT_MAX_THETA = 0.8;
+/*
+  B: theta, the elevation of the camera, went up to pi: past pi/2 the
+  frames came out upside down, and lookAt() is degenerate at +-pi/2 (the
+  camera looks along its up vector). It stays inside, as GLWidget keeps it
+  when the camera is moved with the mouse. (Two decimals: 1.56 < pi/2.)
+*/
+static const double MAX_ABS_THETA = 1.56;
 
 RandomScreenshotsParamsDialog::RandomScreenshotsParamsDialog(QWidget *parent)
   : QDialog(parent)
@@ -75,14 +82,14 @@ RandomScreenshotsParamsDialog::RandomScreenshotsParamsDialog(QWidget *parent)
   m_minTheta = new QDoubleSpinBox;
   m_minTheta->setDecimals(2);
   m_minTheta->setSingleStep(0.01);
-  m_minTheta->setMinimum(-M_PI);
-  m_minTheta->setMaximum(M_PI);
+  m_minTheta->setMinimum(-MAX_ABS_THETA);
+  m_minTheta->setMaximum(MAX_ABS_THETA);
   m_minTheta->setValue(DEFAULT_MIN_THETA);
   m_maxTheta = new QDoubleSpinBox;
   m_maxTheta->setDecimals(2);
   m_maxTheta->setSingleStep(0.01);
-  m_maxTheta->setMinimum(-M_PI);
-  m_maxTheta->setMaximum(M_PI);
+  m_maxTheta->setMinimum(-MAX_ABS_THETA);
+  m_maxTheta->setMaximum(MAX_ABS_THETA);
   m_maxTheta->setValue(DEFAULT_MAX_THETA);
 
   auto phyLabel = new QLabel(tr("Phy: "));

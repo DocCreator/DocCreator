@@ -11,7 +11,22 @@
 #include <QFile>
 #include <QTemporaryDir>
 
+#include <cmath>
+
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QDoubleSpinBox>
+#include <QLineEdit>
+#include <QPushButton>
+
+#include "Assistant.hpp"
 #include "Degradations/BlurFilterDialog.hpp"
+#include "Degradations/Distortion3DModel/src/RandomScreenshotsParamsDialog.hpp"
+#include "Degradations/GradientDomainDegradationDialog.hpp"
+#include "Document/DocumentToXMLExporter.hpp"
+#include "FontGenerator/Binarization.hpp"
+#include "context/documentcontext.h"
+#include "models/doc/document.h"
 #include "Degradations/HoleDegradationDialog.hpp"
 #include "Degradations/HoleDegradationQ.hpp"
 #include "FontEditor/FontEditorController.hpp"
@@ -129,6 +144,154 @@ TEST_CASE("FontEditorView::setCenterChar without a current font")
   FontEditorController controller;
   FontEditorView view(&controller);
   REQUIRE_NOTHROW(view.setCenterChar(&ch));
+}
+
+TEST_CASE("Assistant::imageBasenames are unique among the input images")
+{
+  //B: the images generated from scan.png and from scan.tif had the same
+  // names, and the ones of the second overwrote the ones of the first
+  const QStringList pics = { QStringLiteral("scan.png"), QStringLiteral("scan.tif"),
+                             QStringLiteral("other.png"),
+                             //the prefix scan.png takes
+                             QStringLiteral("scan_png.jpg"),
+                             //names that differ only by case (macOS and
+                             //Windows file systems)
+                             QStringLiteral("a.png"), QStringLiteral("A.png") };
+  const QStringList expected = { QStringLiteral("scan_png_"), QStringLiteral("scan_tif_"),
+                                 QStringLiteral("other_"),
+                                 QStringLiteral("scan_png_1_"),
+                                 QStringLiteral("a_png_"), QStringLiteral("A_png_1_") };
+  REQUIRE(Assistant::imageBasenames(pics) == expected);
+}
+
+TEST_CASE("The Wolf-Jolion binarization of a flat image is white")
+{
+  //B: max_s was 0: the threshold was NaN, and the image came out black
+  const cv::Mat flat(100, 120, CV_8UC1, cv::Scalar(200));
+  for (auto version : { Binarization::NIBLACK, Binarization::SAUVOLA,
+                        Binarization::WOLFJOLION }) {
+    INFO("version " << version);
+    cv::Mat out;
+    Binarization::NiblackSauvolaWolfJolion(flat, out, version);
+    REQUIRE(cv::countNonZero(out) == out.rows * out.cols);
+  }
+}
+
+TEST_CASE("BlurFilterDialog gives a function its default coefficient")
+{
+  //B: the coefficient slider took the range of the new function with its
+  // signal connected: ELLIPSE then SINUS gave 10, its minimum, and not 250
+  BlurFilterDialog dialog;
+  auto function = dialog.findChild<QComboBox *>(QStringLiteral("functionComboBox"));
+  REQUIRE(function != nullptr);
+  function->setCurrentIndex(static_cast<int>(dc::BlurFilter::Function::ELLIPSE));
+  REQUIRE(dialog.getCoeff() == 0.f);
+  function->setCurrentIndex(static_cast<int>(dc::BlurFilter::Function::SINUS));
+  REQUIRE(dialog.getCoeff() == 250.f);
+  function->setCurrentIndex(static_cast<int>(dc::BlurFilter::Function::ELLIPSE));
+  REQUIRE(dialog.getCoeff() == 0.f);
+}
+
+TEST_CASE("BlurFilterDialog keeps the pattern chosen")
+{
+  //the pattern read from a file, chosen with its button, is the one used,
+  //not one made again from the function
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  QDir root(dir.path());
+  REQUIRE(root.mkdir(QStringLiteral("blurExamples")));
+  REQUIRE(root.mkdir(QStringLiteral("blurPatterns")));
+  QImage pattern(300, 300, QImage::Format_RGB32);
+  pattern.fill(qRgb(10, 20, 30));
+  for (const char *name : { "p1.png", "p2.png" }) {
+    REQUIRE(pattern.save(root.filePath(QStringLiteral("blurPatterns/") + QLatin1String(name))));
+  }
+  Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")));
+  Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigBlurImagesFolderKey,
+                                  dir.path());
+
+  BlurFilterDialog dialog;
+  dialog.setOriginalImage(makeImage(300, 300));
+  auto next = dialog.findChild<QAbstractButton *>(QStringLiteral("nextPatternButton"));
+  auto choose = dialog.findChild<QPushButton *>(QStringLiteral("patternButton"));
+  REQUIRE(next != nullptr);
+  REQUIRE(choose != nullptr);
+  next->click();
+  choose->click();
+  REQUIRE(dialog.getPattern().pixel(150, 150) == qRgb(10, 20, 30));
+}
+
+TEST_CASE("GradientDomainDegradationDialog checks the folder of the stains")
+{
+  //B: the parent of the folder was checked, and OK was only refreshed by
+  // the output file: a folder without images was accepted, and the image
+  // saved unchanged
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  QDir root(dir.path());
+  REQUIRE(root.mkdir(QStringLiteral("empty")));
+  REQUIRE(root.mkdir(QStringLiteral("stains")));
+  REQUIRE(makeImage(16, 16).save(root.filePath(QStringLiteral("stains/s.png"))));
+
+  GradientDomainDegradationDialog dialog;
+  dialog.setOriginalImage(makeImage(64, 64));
+  auto stains = dialog.findChild<QLineEdit *>(QStringLiteral("lineEditStainsPath"));
+  auto output = dialog.findChild<QLineEdit *>(QStringLiteral("lineEditOutput"));
+  auto buttons = dialog.findChild<QDialogButtonBox *>(QStringLiteral("buttonBox"));
+  REQUIRE(stains != nullptr);
+  REQUIRE(output != nullptr);
+  REQUIRE(buttons != nullptr);
+  QPushButton *ok = buttons->button(QDialogButtonBox::Ok);
+
+  output->setText(root.filePath(QStringLiteral("out.png")));
+  stains->setText(root.filePath(QStringLiteral("stains")));
+  REQUIRE(ok->isEnabled());
+  stains->setText(root.filePath(QStringLiteral("empty")));
+  REQUIRE_FALSE(ok->isEnabled());
+  stains->setText(root.filePath(QStringLiteral("doesNotExist")));
+  REQUIRE_FALSE(ok->isEnabled());
+  stains->setText(root.filePath(QStringLiteral("stains")));
+  REQUIRE(ok->isEnabled());
+}
+
+TEST_CASE("DocumentToXMLExporter numbers the documents, written or not")
+{
+  //B: the number only grew after a successful write, while the image
+  // exporter's always did: after one failure, the ground truth of
+  // image_<n>.png was truth_<n-1>.od
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  Doc::Document document;
+  Doc::Document *previous = Context::DocumentContext::instance()->getCurrentDocument();
+  Context::DocumentContext::instance()->setCurrentDocument(&document);
+
+  const int first = DocumentToXMLExporter::_nb;
+  DocumentToXMLExporter failing(QDir(dir.path()).filePath(QStringLiteral("doesNotExist")));
+  failing.toXML();
+  REQUIRE(DocumentToXMLExporter::_nb == first + 1);
+  DocumentToXMLExporter exporter(dir.path());
+  exporter.toXML();
+  REQUIRE(DocumentToXMLExporter::_nb == first + 2);
+  REQUIRE(QFileInfo::exists(QDir(dir.path()).filePath(
+    QStringLiteral("truth_%1.od").arg(first + 1))));
+
+  Context::DocumentContext::instance()->setCurrentDocument(previous);
+}
+
+TEST_CASE("RandomScreenshotsParamsDialog keeps theta inside +-pi/2")
+{
+  //B: theta went up to pi: the frames came out upside down, and lookAt()
+  // is degenerate at +-pi/2
+  RandomScreenshotsParamsDialog dialog;
+  const QList<QDoubleSpinBox *> spinBoxes = dialog.findChildren<QDoubleSpinBox *>();
+  REQUIRE(spinBoxes.size() == 4);
+  for (QDoubleSpinBox *spinBox : spinBoxes)
+    spinBox->setValue(10.);
+  REQUIRE(dialog.getMaxTheta() < M_PI_2);
+  REQUIRE(dialog.getMaxPhy() > 3.f); //phi is not limited
+  for (QDoubleSpinBox *spinBox : spinBoxes)
+    spinBox->setValue(-10.);
+  REQUIRE(dialog.getMinTheta() > -M_PI_2);
 }
 
 int

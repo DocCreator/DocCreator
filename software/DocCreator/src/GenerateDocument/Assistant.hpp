@@ -41,15 +41,28 @@ struct HoleData;
   Every one of those reads was loop invariant, so moving them out of the
   loops changes nothing else.
 */
-//numbers of holes of each type, ranges [min; max]
-struct HoleCounts
+//the holes to make, of each type
+struct HoleParameters
 {
+  //numbers of holes, ranges [min; max]
   int cornerMin = 0;
   int cornerMax = 0;
   int borderMin = 0;
   int borderMax = 0;
   int centerMin = 0;
   int centerMax = 0;
+  //the types selected
+  bool corner = false;
+  bool border = false;
+  bool center = false;
+  //the sizes selected: small, medium, big
+  bool cornerSizes[3] = {};
+  bool borderSizes[3] = {};
+  bool centerSizes[3] = {};
+  //the patterns
+  QStringList cornerPatterns;
+  QStringList borderPatterns;
+  QStringList centerPatterns;
 };
 
 struct GenerationParameters
@@ -92,7 +105,7 @@ struct GenerationParameters
   bool holeEnable = false;
   int holeNumDraws = 0;
   QColor holeColor;
-  HoleCounts holeCounts;
+  HoleParameters holeParameters;
 
   bool dist3DEnable = false;
   int dist3DNumDraws = 0;
@@ -183,6 +196,18 @@ public:
   explicit Assistant(DocumentController *doc, QWidget *parent = 0);
 
   ~Assistant();
+
+  /*
+    @return the prefixes of the names of the images generated from the
+    input images @a pics, one per image: its name without its extension,
+    and "_".
+
+    They are unique, without regard to case (as the file systems of macOS
+    and Windows): the extension is kept for names that differ only by it
+    ("scan.png" and "scan.tif"), and a number is added if that is not
+    enough.
+  */
+  static QStringList imageBasenames(const QStringList &pics);
 
 protected:
   //enum{Choix_Methode};
@@ -516,14 +541,14 @@ protected:
 
   void Hole_setBackgroundColor(const QColor &color);
   void Hole_updateTirageAndTotal();
-  std::vector<HoleData> Hole_doHoles(QImage &recto,
-                                     float scaleW,
-                                     float scaleH,
-                                     const QColor &color,
-                                     bool randPosX,
-                                     bool randPosY,
-                                     const HoleCounts &counts) const;
-  HoleCounts Hole_counts() const;
+  static std::vector<HoleData> Hole_doHoles(QImage &recto,
+                                            float scaleW,
+                                            float scaleH,
+                                            const QColor &color,
+                                            bool randPosX,
+                                            bool randPosY,
+                                            const HoleParameters &params);
+  HoleParameters Hole_parameters() const;
 
   int ElasticDeformation_nbDegradations() const;
   void ElasticDeformation_updateTirageAndTotal();

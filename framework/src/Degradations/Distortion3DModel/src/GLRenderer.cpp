@@ -500,6 +500,13 @@ GLRenderer::loadMesh(const std::string &meshFilename)
 
   assert(check_EdgesH(m_mesh));
 
+  //B: a mesh without texture coordinates was accepted: every vertex
+  // sampled the texel (0, 0), and the output was a flat colour, without
+  // any error
+  if (! m.hasTexCoords()) {
+    std::cerr<<"ERROR: the mesh has no texture coordinates: "<<filename<<"\n";
+    return false;
+  }
 
   if (! m.hasNormals()) {
     m.computeNormals();
@@ -507,8 +514,6 @@ GLRenderer::loadMesh(const std::string &meshFilename)
   else {
     m.normalizeNormals();
   }
-  
-  //TODO: check if there is texcoords & compute them if not !!!
   
   initGLForMesh();
 

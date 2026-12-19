@@ -1422,100 +1422,61 @@ namespace dc {
     int id_cc = 0;
 
     constexpr int minCCSize = 20;
-    int max_dis = std::max(m_width, m_height) / 35;
-    if (m_width * m_height >= 1000000)
-      max_dis = std::max(m_width, m_height) / 15;
-    //B:TODO: This does not work if we have a small image and a big text.
-#if 0
-    {
-      size_t m0 = 0;
-      double m1 = 0.0, m2 = 0.0;
-      const size_t minCCSizeForMedian = std::min(3, minCCSize); //to remove noise
-      for (int label = 1; label < numLabels; ++label) {
-	const size_t sz =
-	  static_cast<size_t>(stats.at<int>(label, cv::CC_STAT_AREA));
-	if (sz > minCCSizeForMedian) {
-	  ++m0;
-	  m1 += sz;
-	  m2 += sz * sz;
-	}
-      }
-      if (m0 > 0) {
-	const double inv_m0 = 1. / m0;
-	const double mean = m1 * inv_m0;
-	const double stdDev = sqrt((m2 - m1 * m1 * inv_m0) * inv_m0);
-	const int max_disB = static_cast<int>((mean + stdDev) * 3.34);
-	//B:UGLY: we estimate area of AABB from CC size...
-
-	max_dis = std::max(max_dis, max_disB);
-      }
-    }
-#else
-    {
-      /*
-	//B:24/09/2019
-	Current code produces ugly results on "big" characters.
-	Thus we do not want to select too "big" characters.
-
-	This code should give acceptable results if we have a majority of
-	small characters (and potentially some "big" characters,
-        for the titles for example).
-	We do not set an absolute maximum for now. Thus if we only have
-        "big" characters on the image, the result will still be ugly...
-       */
-
-      const size_t sz = numCCs;
-      std::vector<size_t> ccsSize(sz);
-      for (size_t i=0; i<sz; ++i) {
-        ccsSize[i] = static_cast<size_t>(
-	  stats.at<int>(static_cast<int>(i) + 1, cv::CC_STAT_AREA));
-      }
-      const auto itMed = ccsSize.begin()+sz/2;
-      std::nth_element(ccsSize.begin(), itMed, ccsSize.end());
-      //const auto itMax = std::max_element(ccsSize.begin(), ccsSize.end());
-      //const auto itMin = std::min_element(ccsSize.begin(), ccsSize.end());
-      auto mean = std::accumulate(std::begin(ccsSize), std::end(ccsSize), 0.0) / ccsSize.size();
-      //std::cerr<<"min="<<*itMin<<" median="<<*itMed<<" max="<<*itMax<<"  mean="<<mean<<"\n";
-
-      //std::cerr<<"max_dis="<<max_dis<<"\n";
-      max_dis = static_cast<int>(std::min(*itMed * 2, size_t(mean+0.5)));
-      //std::cerr<<"max_dis="<<max_dis<<"\n";
-    }
-#endif //0
-
 
     /*
-      B: int64_t. max_dis comes from the number of pixels of the connected
-      components (cf. above), which reaches a few million on an image with
-      large components, and its square then overflows an int. The wrapped
-      value being negative, no component was accepted at all and the image
-      came back untouched.
-    */
-    const int64_t max_dis_square =
-      static_cast<int64_t>(max_dis) * static_cast<int64_t>(max_dis);
-
-    /*
-      Which components are kept, from their size and their bounding box
+      The components are accepted from their size and their bounding box
       alone -- the two things the pixel lists were read for.
+
+      Small components (noise) are removed. So are big ones:
+      //B:24/09/2019
+      Current code produces ugly results on "big" characters.
+      Thus we do not want to select too "big" characters.
+
+      This code should give acceptable results if we have a majority of
+      small characters (and potentially some "big" characters,
+      for the titles for example).
+      We do not set an absolute maximum for now. Thus if we only have
+      "big" characters on the image, the result will still be ugly...
+
+      B: the limit was computed from the areas of the components (their
+      number of pixels: twice the median, or the mean), and compared to the
+      square of the diagonal of their bounding box: an area to the square
+      of a length. A median area of 200 pixels let diagonals of 200 pixels
+      through, and the filter removed nothing. The limit is now a length
+      too: twice the median diagonal of the components that are not noise.
+      (int64_t: the square of a diagonal overflows an int on a large image.)
     */
-    std::vector<uchar> accepted(static_cast<size_t>(std::max(numLabels, 1)), 0);
-    for (int label = 1; label < numLabels; ++label) {
-      const int ccSize = stats.at<int>(label, cv::CC_STAT_AREA);
-      if (ccSize < minCCSize) { //(to remove small CCs)
-	continue;
-      }
+    const auto diagonalSquare = [&stats](int label) {
       //the bounding box of OpenCV counts the pixels, the code below counts
       //the steps between the first and the last, hence the -1
-      const int cc_width = stats.at<int>(label, cv::CC_STAT_WIDTH) - 1;
-      const int cc_height = stats.at<int>(label, cv::CC_STAT_HEIGHT) - 1;
+      const int64_t cc_width = stats.at<int>(label, cv::CC_STAT_WIDTH) - 1;
+      const int64_t cc_height = stats.at<int>(label, cv::CC_STAT_HEIGHT) - 1;
+      return cc_width * cc_width + cc_height * cc_height;
+    };
 
-      const int64_t dis_square =
-	static_cast<int64_t>(cc_width) * static_cast<int64_t>(cc_width) +
-	static_cast<int64_t>(cc_height) * static_cast<int64_t>(cc_height);
+    std::vector<int64_t> candidateDiagonals;
+    candidateDiagonals.reserve(numCCs);
+    for (int label = 1; label < numLabels; ++label) {
+      if (stats.at<int>(label, cv::CC_STAT_AREA) >= minCCSize) {
+	candidateDiagonals.push_back(diagonalSquare(label));
+      }
+    }
+    int64_t max_dis_square = 0;
+    if (! candidateDiagonals.empty()) {
+      const auto itMed = candidateDiagonals.begin() + candidateDiagonals.size() / 2;
+      std::nth_element(candidateDiagonals.begin(), itMed, candidateDiagonals.end());
+      //twice the median length: four times its square
+      max_dis_square = 4 * (*itMed);
+    }
 
+    std::vector<uchar> accepted(static_cast<size_t>(std::max(numLabels, 1)), 0);
+    for (int label = 1; label < numLabels; ++label) {
+      if (stats.at<int>(label, cv::CC_STAT_AREA) < minCCSize) { //(to remove small CCs)
+	continue;
+      }
       //remove boundary connected componants //B???
 
-      if (dis_square <= max_dis_square) { //(to remove big CCs)
+      if (diagonalSquare(label) <= max_dis_square) { //(to remove big CCs)
 	accepted[static_cast<size_t>(label)] = 1;
       }
     }

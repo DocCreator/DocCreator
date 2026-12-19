@@ -15,6 +15,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QHash>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QTableView>
 #include <QTextStream>
@@ -964,14 +965,23 @@ OCRDialog::on_apply_clicked()
 
   m_validatedFont.push_back(m_currentLetter);
 
+  /*
+    B: a symbol relabelled with a letter that was not in the alphabet was
+    added to the font, but not counted: the number of characters shown and
+    the OK button were not updated (OK stayed disabled if it was the first
+    one), nor was the navigation to the next letter done. The alphabet is
+    rebuilt then, which counts the letters of m_validatedFont.
+  */
   const size_t indA = indexOfLetterInAlphabet(m_currentLetter.label);
   if (indA < m_alphabet.size()) {
     m_alphabet[indA].frequencyValidatedFont += 1;
-
-    size_t numCharacters = countCharacters();
-    ui->infoFont->setText(tr("%1 character(s) added to font").arg(numCharacters));
-    updateOkButton(numCharacters);
   }
+  else {
+    updateAlphabet();
+  }
+  const size_t numCharacters = countCharacters();
+  ui->infoFont->setText(tr("%1 character(s) added to font").arg(numCharacters));
+  updateOkButton(numCharacters);
   
   
   //B:TODO: NO: we should not change the m_currentIndex if we have not added all the letters instances to the font.
@@ -1193,8 +1203,14 @@ OCRDialog::saveFont()
   const QString filters(QStringLiteral("font files (*.bof *.of)"));
   QString filename = QFileDialog::getSaveFileName(
     nullptr, QStringLiteral("Save Font"), fontPath, filters);
-  if (! filename.isEmpty())
-    writeFont(filename);
+  //B: a failed writing only went to the console, and the file name was
+  // returned: the caller then read the file, and used the font that was
+  // there before, if any, as the one just made
+  if (! filename.isEmpty() && ! writeFont(filename)) {
+    QMessageBox::critical(this, tr("Save Font"),
+                          tr("Unable to write the font to %1.").arg(filename));
+    filename.clear();
+  }
 
   return filename;
 }
@@ -1371,7 +1387,7 @@ OCRDialog::getFont() const
 }
 */
 
-void
+bool
 OCRDialog::writeFont(const QString &filename) const
 {
   const QString fontName = QFileInfo(filename).completeBaseName();
@@ -1385,4 +1401,6 @@ OCRDialog::writeFont(const QString &filename) const
   }
 
   delete font;
+
+  return writeOk;
 }

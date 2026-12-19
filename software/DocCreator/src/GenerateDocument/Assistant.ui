@@ -2203,10 +2203,10 @@ Click &quot;Cancel&quot; otherwise.</string>
          <number>1</number>
         </property>
         <property name="value">
-         <number>2</number>
+         <number>1</number>
         </property>
         <property name="sliderPosition">
-         <number>2</number>
+         <number>1</number>
         </property>
         <property name="orientation">
          <enum>Qt::Horizontal</enum>
@@ -2651,6 +2651,9 @@ Near 1 occurence of phantom character is very frequent.</string>
         <property name="enabled">
          <bool>false</bool>
         </property>
+        <property name="minimum">
+         <number>1</number>
+        </property>
         <property name="value">
          <number>10</number>
         </property>
@@ -2679,6 +2682,9 @@ Near 1 occurence of phantom character is very frequent.</string>
        <widget class="QSlider" name="BleedMax">
         <property name="enabled">
          <bool>false</bool>
+        </property>
+        <property name="minimum">
+         <number>1</number>
         </property>
         <property name="value">
          <number>20</number>

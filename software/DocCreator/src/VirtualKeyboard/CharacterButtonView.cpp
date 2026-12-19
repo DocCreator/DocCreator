@@ -212,14 +212,15 @@ void
 CharacterButtonView::buttonClicked()
 {
   const int keyboardCode = getKeyboardCode();
-  const QChar c = static_cast<QChar>(keyboardCode);
   const int fontCode = getFontCodeValue();
   assert(fontCode !=
          -1); //Button shoud be disabled if not associated to a font code
 
   assert(parent());
+  //B: the keyboard code went through a QChar, which truncated a code above
+  // 0xFFFF: processCharButton() then did not find the button
   static_cast<KeyboardView *>(parent())->processCharButton(
-    c.unicode(), fontCode); //B:why c.unicode() ???
+    keyboardCode, fontCode);
 }
 
 void

@@ -389,3 +389,25 @@ TEST_CASE( "Testing ElasticDeformation::transform2_rects follows the image" )
     REQUIRE( std::abs(actual.br().y - given.br().y) <= 2 );
   }
 }
+
+TEST_CASE( "Testing ElasticDeformation::transform2 does not reuse its seed for the elastic part" )
+{
+  //B: the elastic part was given the seed of the affine part: its draws
+  // were the same, and the two were correlated. With no affine jitter,
+  // transform2() gave exactly transform() with the same seed.
+  cv::Mat img(200, 150, CV_8UC1);
+  cv::randu(img, cv::Scalar(0), cv::Scalar(256));
+  const auto border = dc::ElasticDeformation::BorderReplication::REPLICATE;
+  const auto interp = dc::ElasticDeformation::Interpolation::BILINEAR;
+  for (uint32_t seed = 1; seed <= 5; ++seed) {
+    INFO( "seed=" << seed );
+    const cv::Mat elastic =
+      dc::ElasticDeformation::transform(img, 2.f, 0.08f, border, interp, seed);
+    const cv::Mat both =
+      dc::ElasticDeformation::transform2(img, 2.f, 0.08f, 0.f, border, interp, seed);
+    REQUIRE_FALSE( checkEqual(elastic, both) );
+    //still reproducible
+    REQUIRE( checkEqual(both, dc::ElasticDeformation::transform2(
+                                img, 2.f, 0.08f, 0.f, border, interp, seed)) );
+  }
+}

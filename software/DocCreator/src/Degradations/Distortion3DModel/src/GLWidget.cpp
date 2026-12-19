@@ -1054,7 +1054,12 @@ GLWidget::takeRandomScreenshots(const QString &prefix,
   for (size_t i = 0; i < numScreenshots && allSaved; ++i) {
 
     const float phy = P_bounded_rand(minPhy, maxPhy);
-    const float theta = P_bounded_rand(minTheta, maxTheta);
+    //B: as when the camera is moved with the mouse: lookAt() is degenerate
+    // at +-pi/2, and the frame upside down beyond
+    const float theta = static_cast<float>(
+      std::min(M_PI_2 - .001,
+               std::max(-M_PI_2 + .001,
+                        double(P_bounded_rand(minTheta, maxTheta)))));
 
     m_camPhy = phy;
     m_camTheta = theta;
@@ -1517,6 +1522,29 @@ GLWidget::applyViewMatrix()
     m_mesh.vertices[3 * i + 1] = v[1];
     m_mesh.vertices[3 * i + 2] = v[2];
     //TODO: divide by v[3] ???
+  }
+
+  /*
+    B: the vertices were moved, and not the normals: the lighting was
+    wrong, and so were the normals saved with the mesh. They are
+    transformed by the inverse transpose of the linear part of the
+    transformation (its rotation, for a view matrix), and normalized.
+  */
+  if (m_mesh.hasNormals()) {
+    const Eigen::Matrix3f normalMat =
+      viewMat.topLeftCorner<3, 3>().inverse().transpose();
+    for (uint32_t i = 0; i < m_mesh.numVertices(); ++i) {
+      Eigen::Vector3f n(m_mesh.normals[3 * i + 0],
+                        m_mesh.normals[3 * i + 1],
+                        m_mesh.normals[3 * i + 2]);
+      n = normalMat * n;
+      const float norm = n.norm();
+      if (norm > 0)
+        n /= norm;
+      m_mesh.normals[3 * i + 0] = n[0];
+      m_mesh.normals[3 * i + 1] = n[1];
+      m_mesh.normals[3 * i + 2] = n[2];
+    }
   }
 
   updateMeshGL();

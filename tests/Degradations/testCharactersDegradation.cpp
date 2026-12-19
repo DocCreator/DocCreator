@@ -433,3 +433,32 @@ TEST_CASE( "Testing GrayscaleCharsDegradation of an image without characters" )
     REQUIRE( checkEqual(b, img) );
   }
 }
+
+TEST_CASE( "Testing GrayscaleCharsDegradation leaves the big components" )
+{
+  /*
+    B: the limit of the size of a component was an area, compared to the
+    square of the diagonal of its bounding box: a 120x120 title letter
+    among 10x14 ones was degraded as they were. The limit is twice the
+    median diagonal.
+  */
+  cv::Mat img(400, 600, CV_8UC1, cv::Scalar(255));
+  for (int y = 20; y + 14 < 380; y += 30) {
+    for (int x = 20; x + 10 < 360; x += 24) {
+      img(cv::Rect(x, y, 10, 14)).setTo(cv::Scalar(0));
+    }
+  }
+  const cv::Rect big(440, 140, 120, 120);
+  img(big).setTo(cv::Scalar(0));
+
+  for (uint32_t seed = 1; seed <= 3; ++seed) {
+    INFO( "seed=" << seed );
+    const cv::Mat out =
+      dc::GrayscaleCharsDegradation::degradation(img, 10, .33f, .33f, seed);
+    const cv::Rect around(big.x - 20, big.y - 20, big.width + 40, big.height + 40);
+    REQUIRE( checkEqual(out(around), img(around)) );
+    //the small ones are degraded
+    const cv::Rect smalls(0, 0, 380, 400);
+    REQUIRE_FALSE( checkEqual(out(smalls), img(smalls)) );
+  }
+}

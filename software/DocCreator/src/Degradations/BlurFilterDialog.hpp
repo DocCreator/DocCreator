@@ -83,7 +83,8 @@ public slots:
 protected:
   void changeEvent(QEvent *e) override;
 
-  void updateSliders();
+  //@a remakePattern: whether the pattern is made again, from the function
+  void updateSliders(bool remakePattern = true);
   void setupGUIImages();
   void updateBlurredImage();
 

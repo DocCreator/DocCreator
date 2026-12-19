@@ -21,6 +21,15 @@ DocumentToXMLExporter::toXML()
   }
   filepath.append(".od");
 
+  /*
+    B: the number was only incremented after a successful write, while
+    RandomDocumentExporter, which writes the image of the same document,
+    increments its own number in any case: after one failed write, the
+    ground truth of image_<n>.png was truth_<n-1>.od. The number is the one
+    of the document, whether it was written or not.
+  */
+  ++_nb;
+
   const bool saveOk = IOManager::DocumentFileManager::documentToXml(
     Context::DocumentContext::instance()->getCurrentDocument(), filepath);
   if (! saveOk) {
@@ -28,7 +37,6 @@ DocumentToXMLExporter::toXML()
     return;
   }
   Context::DocumentContext::instance()->setCurrentDocumentPath(filepath);
-  ++_nb;
 }
 
 void

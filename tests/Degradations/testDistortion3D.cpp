@@ -169,6 +169,42 @@ testDegenerateOBJ()
 }
 
 /*
+  A mesh without texture coordinates was accepted: every vertex sampled
+  the texel (0, 0), and the output was a flat colour, without any error.
+*/
+static
+void
+testOBJWithoutTexCoords()
+{
+  const char *vertices =
+    "v 0 0 0\n"
+    "v 1 0 0\n"
+    "v 0 1 0\n"
+    "v 1 1 0\n";
+  cv::Mat img(100, 101, CV_8UC3);
+  cv::randn(img, cv::Scalar::all(128), cv::Scalar::all(30));
+
+  const std::string withFilename = "tmp_testDistortion3D_texcoords.obj";
+  {
+    std::ofstream out(withFilename.c_str(), std::ios::binary);
+    out << vertices
+        << "vt 0 0\nvt 1 0\nvt 0 1\nvt 1 1\n"
+           "f 1/1 2/2 3/3\n"
+           "f 2/2 4/4 3/3\n";
+  }
+  REQUIRE_NOTHROW( dc::Distortion3D::degrade3D(img, withFilename, false) );
+
+  const std::string withoutFilename = "tmp_testDistortion3D_notexcoords.obj";
+  {
+    std::ofstream out(withoutFilename.c_str(), std::ios::binary);
+    out << vertices
+        << "f 1 2 3\n"
+           "f 2 4 3\n";
+  }
+  REQUIRE_THROWS_AS( dc::Distortion3D::degrade3D(img, withoutFilename, false), std::invalid_argument );
+}
+
+/*
   A mesh that could not be loaded gave an empty image, or no image saved,
   with only a message on the standard error: python got None.
 */
@@ -212,6 +248,11 @@ TEST_CASE( "Testing Distortion3D" )
   SECTION("Testing Distortion3D refuses a mesh with only degenerate triangles")
   {
     testDegenerateOBJ();
+  }
+
+  SECTION("Testing Distortion3D refuses a mesh without texture coordinates")
+  {
+    testOBJWithoutTexCoords();
   }
 
   SECTION("Testing Distortion3D throws when the mesh cannot be loaded")

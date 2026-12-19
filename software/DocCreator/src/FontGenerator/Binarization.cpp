@@ -334,7 +334,10 @@ Binarization::NiblackSauvolaWolfJolion(const cv::Mat &imOrig,
           break;
 
         case WOLFJOLION:
-          th = m + k * (s / max_s - 1) * (m - min_I);
+          //B: max_s is 0 on a flat image: 0/0 gave a NaN threshold, which
+          // no pixel reached, and the image came out entirely black. The
+          // deviations are all 0 then: their ratio is too.
+          th = m + k * ((max_s > 0 ? s / max_s : 0.) - 1) * (m - min_I);
           break;
 
         default:

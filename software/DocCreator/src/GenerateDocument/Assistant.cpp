@@ -17,6 +17,7 @@
 #include <QEventLoop>
 #include <QFutureWatcher>
 #include <QProgressDialog>
+#include <QSet>
 #include <QTimer>
 #include <QtConcurrent>
 #include <QTextStream>
@@ -293,6 +294,19 @@ Assistant::Assistant(DocumentController *doc, QWidget *parent)
     ui->CheckGT, SIGNAL(stateChanged(int)), this, SLOT(GTChecked()));
 
   //QObject::connect(this, SIGNAL(generationReady()), this, SLOT(generateTxtImages()));
+
+  //B: the character slider showed 2, its label 1, and the generation
+  // used 1; the bleed-through sliders went down to 0 iterations, which
+  // generated images without bleed-through. The parameters and the labels
+  // are taken from the sliders, whose minimum is 1.
+  _BleedThrough_bleedMin = ui->BleedMin->value();
+  _BleedThrough_bleedMax = ui->BleedMax->value();
+  ui->BleedMinValue->setText(QString::number(_BleedThrough_bleedMin));
+  ui->BleedMaxValue->setText(QString::number(_BleedThrough_bleedMax));
+  _CharDeg_charMin = ui->CharMin->value();
+  _CharDeg_charMax = ui->CharMax->value();
+  ui->CharMinValue->setText(QString::number(_CharDeg_charMin));
+  ui->CharMaxValue->setText(QString::number(_CharDeg_charMax));
 
   QObject::connect(ui->BleedMin,
                    SIGNAL(valueChanged(int)),
@@ -5077,7 +5091,7 @@ Assistant::Hole_doHoles(QImage &recto,
                         const QColor &color,
                         bool randPosX,
                         bool randPosY,
-                        const HoleCounts &counts) const
+                        const HoleParameters &params)
 {
   std::vector<HoleData> holes;
   holes.reserve(20); //arbitrary
@@ -5085,21 +5099,24 @@ Assistant::Hole_doHoles(QImage &recto,
   /*
     B: the numbers of holes were read from the spinboxes, and this runs on
     the worker thread during a generation: they are now given, read on the
-    GUI thread (cf Hole_counts()). The maximum was never drawn either, as
+    GUI thread (cf Hole_parameters()). The maximum was never drawn either, as
     P_bounded_rand() does not return its upper bound: +1, as for the other
     pairs of spinboxes. A type without patterns is skipped.
+    B: the types and sizes selected, and the lists of patterns, were still
+    read from the members, which the GUI thread changes: they are given
+    too, and this is static.
   */
 
   //do corner holes
-  if (this->nbHoleCornerSelected() > 0 && !_Hole_CornerHoles.isEmpty()) {
+  if (params.corner && !params.cornerPatterns.isEmpty()) {
 
-    const QStringList &patterns = _Hole_CornerHoles;
+    const QStringList &patterns = params.cornerPatterns;
     const dc::HoleDegradation::HoleType type =
       dc::HoleDegradation::HoleType::CORNER;
 
     const int nbPatterns = patterns.size();
-    const int minNb = std::min(counts.cornerMin, 4);
-    const int maxNb = std::min(std::max(counts.cornerMax, minNb), 4);
+    const int minNb = std::min(params.cornerMin, 4);
+    const int maxNb = std::min(std::max(params.cornerMax, minNb), 4);
 
     const int nbHoles = P_bounded_rand(minNb, maxNb + 1);
     std::vector<int> sides =
@@ -5109,7 +5126,7 @@ Assistant::Hole_doHoles(QImage &recto,
     //std::cerr << "nb corner holes=" << sides.size() << "\n";
 
     std::vector<int> nbHolesBySize = getNumberOfHolesBySize(
-      nbHoles, smallHoleCorner(), mediumHoleCorner(), bigHoleCorner());
+      nbHoles, params.cornerSizes[0], params.cornerSizes[1], params.cornerSizes[2]);
     assert(nbHolesBySize.size() == 3);
     size_t k = 0;
     for (int i = 0; i < 3; ++i) {
@@ -5149,15 +5166,15 @@ Assistant::Hole_doHoles(QImage &recto,
   }
 
   //do border holes
-  if (this->nbHoleBorderSelected() > 0 && !_Hole_BorderHoles.isEmpty()) {
+  if (params.border && !params.borderPatterns.isEmpty()) {
 
-    const QStringList &patterns = _Hole_BorderHoles;
+    const QStringList &patterns = params.borderPatterns;
     const dc::HoleDegradation::HoleType type =
       dc::HoleDegradation::HoleType::BORDER;
 
     const int nbPatterns = patterns.size();
-    const int minNb = counts.borderMin;
-    const int maxNb = std::max(counts.borderMax, minNb);
+    const int minNb = params.borderMin;
+    const int maxNb = std::max(params.borderMax, minNb);
 
     const int nbHoles = P_bounded_rand(minNb, maxNb + 1);
     std::vector<int> sides = getNRandom(
@@ -5169,7 +5186,7 @@ Assistant::Hole_doHoles(QImage &recto,
     //std::cerr << "nbHoles borders=" << nbHoles << "\n";
 
     std::vector<int> nbHolesBySize = getNumberOfHolesBySize(
-      nbHoles, smallHoleBorder(), mediumHoleBorder(), bigHoleBorder());
+      nbHoles, params.borderSizes[0], params.borderSizes[1], params.borderSizes[2]);
     assert(nbHolesBySize.size() == 3);
     size_t k = 0;
     for (int i = 0; i < 3; ++i) {
@@ -5208,20 +5225,20 @@ Assistant::Hole_doHoles(QImage &recto,
   }
 
   //do center holes
-  if (this->nbHoleCenterSelected() > 0 && !_Hole_CenterHoles.isEmpty()) {
+  if (params.center && !params.centerPatterns.isEmpty()) {
 
-    const QStringList &patterns = _Hole_CenterHoles;
+    const QStringList &patterns = params.centerPatterns;
     const dc::HoleDegradation::HoleType type =
       dc::HoleDegradation::HoleType::CENTER;
 
     const int nbPatterns = patterns.size();
-    const int minNb = counts.centerMin;
-    const int maxNb = std::max(counts.centerMax, minNb);
+    const int minNb = params.centerMin;
+    const int maxNb = std::max(params.centerMax, minNb);
 
     const int nbHoles = P_bounded_rand(minNb, maxNb + 1);
 
     std::vector<int> nbHolesBySize = getNumberOfHolesBySize(
-      nbHoles, smallHoleCenter(), mediumHoleCenter(), bigHoleCenter());
+      nbHoles, params.centerSizes[0], params.centerSizes[1], params.centerSizes[2]);
     assert(nbHolesBySize.size() == 3);
     for (int i = 0; i < 3; ++i) {
 
@@ -5277,7 +5294,7 @@ Assistant::Hole_updatePreview()
   const bool randPosX = true;
   const bool randPosY = true;
 
-  Hole_doHoles(imgDeg, scaleW, scaleH, color, randPosX, randPosY, Hole_counts());
+  Hole_doHoles(imgDeg, scaleW, scaleH, color, randPosX, randPosY, Hole_parameters());
 
   ui->HolePreviewLabel->setPixmap(QPixmap::fromImage(imgDeg));
   ui->HolePreviewLabel->setMinimumSize(imgDeg.size());
@@ -5297,8 +5314,9 @@ Assistant::ElasticDeformation_setupGUIImages()
 					     QVariant(static_cast<int>(dc::ElasticDeformation::BorderReplication::REFLECT)));
     ui->BorderElasticDeformation1CB->addItem(tr("Wrap"),
 					     QVariant(static_cast<int>(dc::ElasticDeformation::BorderReplication::WRAP)));
+    //B: was REFLECT: "Reflect101" gave the border "Reflect"
     ui->BorderElasticDeformation1CB->addItem(tr("Reflect101"),
-					     QVariant(static_cast<int>(dc::ElasticDeformation::BorderReplication::REFLECT)));
+					     QVariant(static_cast<int>(dc::ElasticDeformation::BorderReplication::REFLECT101)));
     ui->BorderElasticDeformation1CB->setCurrentIndex(0);
   }
 
@@ -5325,8 +5343,9 @@ Assistant::ElasticDeformation_setupGUIImages()
 					     QVariant(static_cast<int>(dc::ElasticDeformation::BorderReplication::REFLECT)));
     ui->BorderElasticDeformation2CB->addItem(tr("Wrap"),
 					     QVariant(static_cast<int>(dc::ElasticDeformation::BorderReplication::WRAP)));
+    //B: was REFLECT: "Reflect101" gave the border "Reflect"
     ui->BorderElasticDeformation2CB->addItem(tr("Reflect101"),
-					     QVariant(static_cast<int>(dc::ElasticDeformation::BorderReplication::REFLECT)));
+					     QVariant(static_cast<int>(dc::ElasticDeformation::BorderReplication::REFLECT101)));
     ui->BorderElasticDeformation2CB->setCurrentIndex(0);
   }
 
@@ -6126,16 +6145,31 @@ Assistant::holeMin() const
   return ui->HoleCenterMinNb->value();
 }
 
-HoleCounts
-Assistant::Hole_counts() const
+HoleParameters
+Assistant::Hole_parameters() const
 {
-  HoleCounts c;
+  HoleParameters c;
   c.cornerMin = ui->HoleCornerMinNb->value();
   c.cornerMax = ui->HoleCornerMaxNb->value();
   c.borderMin = ui->HoleBorderMinNb->value();
   c.borderMax = ui->HoleBorderMaxNb->value();
   c.centerMin = holeMin();
   c.centerMax = holeMax();
+  c.corner = nbHoleCornerSelected() > 0;
+  c.border = nbHoleBorderSelected() > 0;
+  c.center = nbHoleCenterSelected() > 0;
+  c.cornerSizes[0] = smallHoleCorner();
+  c.cornerSizes[1] = mediumHoleCorner();
+  c.cornerSizes[2] = bigHoleCorner();
+  c.borderSizes[0] = smallHoleBorder();
+  c.borderSizes[1] = mediumHoleBorder();
+  c.borderSizes[2] = bigHoleBorder();
+  c.centerSizes[0] = smallHoleCenter();
+  c.centerSizes[1] = mediumHoleCenter();
+  c.centerSizes[2] = bigHoleCenter();
+  c.cornerPatterns = _Hole_CornerHoles;
+  c.borderPatterns = _Hole_BorderHoles;
+  c.centerPatterns = _Hole_CenterHoles;
   return c;
 }
 
@@ -7573,7 +7607,7 @@ Assistant::do_hole(const GenerationParameters &p,
     holes.clear();
     holes.reserve(20); //arbitrary
 
-    holes = Hole_doHoles(rectoC, scaleW, scaleH, color, randPosX, randPosY, p.holeCounts);
+    holes = Hole_doHoles(rectoC, scaleW, scaleH, color, randPosX, randPosY, p.holeParameters);
 
     const QString lPrefix = prefix + QString::number(i);
     noteWrite(Hole_saveImage(rectoC, path, lPrefix, imgExt, holes));
@@ -7894,7 +7928,7 @@ Assistant::readGenerationParameters() const
   p.holeEnable = this->holeEnable();
   p.holeNumDraws = ui->TirageHole->value();
   p.holeColor = _Hole_colorBehind;
-  p.holeCounts = Hole_counts();
+  p.holeParameters = Hole_parameters();
 
   p.dist3DEnable = this->dist3DEnable();
   p.dist3DNumDraws = ui->TirageDist3D->value();
@@ -7991,6 +8025,43 @@ Assistant::readGenerationParameters() const
   return p;
 }
 
+QStringList
+Assistant::imageBasenames(const QStringList &pics)
+{
+  /*
+    B: the prefix was the name without its extension: the images generated
+    from "scan.png" and from "scan.tif" had the same names, the ones of the
+    second overwrote the ones of the first, and both were counted as
+    written.
+
+    The names without their extension that several images share keep their
+    extension. Each prefix is then taken in turn, and one already taken
+    (by "scan_png.jpg" for "scan.png", for example) gets a number.
+  */
+  QHash<QString, int> numWithoutExtension;
+  for (const QString &pic : pics)
+    ++numWithoutExtension[QFileInfo(pic).completeBaseName().toLower()];
+
+  QSet<QString> taken; //lower case
+  QStringList prefixes;
+  prefixes.reserve(pics.size());
+  for (const QString &pic : pics) {
+    const QFileInfo info(pic);
+    QString prefix = info.completeBaseName();
+    if (numWithoutExtension.value(prefix.toLower()) > 1)
+      prefix += "_" + info.suffix();
+    if (taken.contains(prefix.toLower())) {
+      int n = 1;
+      while (taken.contains(prefix.toLower() + "_" + QString::number(n)))
+        ++n;
+      prefix += "_" + QString::number(n);
+    }
+    taken.insert(prefix.toLower());
+    prefixes.append(prefix + "_");
+  }
+  return prefixes;
+}
+
 /*
   Everything but the 3D distortion, which needs the GUI thread.
 */
@@ -7998,6 +8069,7 @@ void
 Assistant::generateDegradedImagesWorker(const GenerationParameters &p)
 {
   const int numPics = p.picsList.size();
+  const QStringList basenames = imageBasenames(p.picsList);
 
   for (int picIndex = 0; picIndex < numPics; ++picIndex) {
     if (_cancelled)
@@ -8007,9 +8079,7 @@ Assistant::generateDegradedImagesWorker(const GenerationParameters &p)
 
     //Load recto
 
-    const QString imageBasename =
-      QFileInfo(pic).completeBaseName() +
-      "_"; //remove path & last extension, and add "_"
+    const QString &imageBasename = basenames[picIndex];
 
     const QString rectoPath = p.inputImageDir + pic;
     const QImage recto(rectoPath);
@@ -8088,13 +8158,14 @@ void
 Assistant::generateDistortion3DImages(const GenerationParameters &p)
 {
   const int numPics = p.picsList.size();
+  const QStringList basenames = imageBasenames(p.picsList);
 
   for (int picIndex = 0; picIndex < numPics; ++picIndex) {
     if (_cancelled)
       break;
 
     const QString &pic = p.picsList[picIndex];
-    const QString imageBasename = QFileInfo(pic).completeBaseName() + "_";
+    const QString &imageBasename = basenames[picIndex];
     const QImage recto(p.inputImageDir + pic);
     if (recto.isNull())
       continue;

@@ -10,6 +10,7 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
+#include <QSignalBlocker>
 
 #include "Utils/ImageUtils.hpp"
 #include "Utils/convertor.h"
@@ -416,19 +417,27 @@ BlurFilterDialog::patternChosen()
   //_function = _currentPattern;
   //ui->functionComboBox->setCurrentIndex(_currentPattern);
 
-  updateSliders();
+  //the pattern chosen, read from its file, is kept
+  updateSliders(false);
 }
 
 void
 BlurFilterDialog::updateParameters()
 {
   //TO ADAPT THE BOUND OF AREA WITH THE ACTUAL IMAGE
+  //B: with the signals connected, a range that excluded the value of a
+  // slider changed it, and its slot made a pattern of the new image
+  const QSignalBlocker blockVertical(ui->verticalSlider);
+  const QSignalBlocker blockHorizontal(ui->horizontalSlider);
   ui->verticalSlider->setMinimum(int(-_originalImg.height() / 2));
   ui->verticalSlider->setMaximum(int(_originalImg.height()));
   _vertical = 1;
   ui->horizontalSlider->setMinimum(int(-_originalImg.width() / 2));
   ui->horizontalSlider->setMaximum(int(_originalImg.width()));
   _horizontal = 1;
+  //and the sliders show the values used
+  ui->verticalSlider->setValue(_vertical);
+  ui->horizontalSlider->setValue(_horizontal);
 }
 
 void
@@ -774,13 +783,9 @@ BlurFilterDialog::functionChanged(int function)
   _function = static_cast<dc::BlurFilter::Function>(function);
 
   _currentPattern = function + 1;
-  updatePatterns();
 
+  //the pattern and the blurred image, with the defaults of the function
   updateSliders();
-
-  if (!_originalImgSmall.isNull()) {
-    updateBlurredImage();
-  }
 }
 
 void
@@ -789,16 +794,25 @@ BlurFilterDialog::areaChanged(int area)
   _area = static_cast<dc::BlurFilter::Area>(area);
 
   updateSliders();
-
-  if (!_originalImgSmall.isNull()) {
-    updatePatterns();
-    updateBlurredImage();
-  }
 }
 
+/*
+  B: the ranges and the values of the sliders were set with their signals
+  connected: a range that excluded the current value moved it, and its slot
+  replaced the default just assigned (ELLIPSE then SINUS gave the
+  coefficient 10, the new minimum, instead of 250); a value that did not
+  change sent no signal, and the pattern made before the defaults were
+  assigned was kept; and each slot made the pattern and blurred the image
+  again, at full resolution. The signals are blocked, and the pattern and
+  the blurred image are made once, at the end.
+*/
 void
-BlurFilterDialog::updateSliders()
+BlurFilterDialog::updateSliders(bool remakePattern)
 {
+  const QSignalBlocker blockCoeff(ui->coeffSlider);
+  const QSignalBlocker blockVertical(ui->verticalSlider);
+  const QSignalBlocker blockHorizontal(ui->horizontalSlider);
+
   if (ui->functionComboBox
         ->isVisible()) //to not show if more Setting are not available
   {
@@ -878,8 +892,13 @@ BlurFilterDialog::updateSliders()
   ui->verticalSlider->setSliderPosition(_vertical);
   ui->horizontalSlider->setValue(_horizontal);
   ui->horizontalSlider->setSliderPosition(_horizontal);
+  //the values the sliders could take
+  _vertical = ui->verticalSlider->value();
+  _horizontal = ui->horizontalSlider->value();
 
   if (!_originalImgSmall.isNull()) { //B: no blur without an image
+    if (remakePattern)
+      updatePatterns();
     updateBlurredImage();
   }
   this->adjustSize();

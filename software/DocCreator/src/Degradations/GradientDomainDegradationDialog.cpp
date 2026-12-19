@@ -33,6 +33,9 @@ GradientDomainDegradationDialog::GradientDomainDegradationDialog(QWidget *parent
   connect(ui->pushButtonStainsPath, SIGNAL(clicked()), this, SLOT(chooseImageDir()));
   connect(ui->pushButtonOutput, SIGNAL(clicked()), this, SLOT(chooseSaveFilename()));
   connect(ui->lineEditStainsPath, SIGNAL(textChanged(QString)), this, SLOT(updateCopyright()));
+  //B: the OK button was only refreshed by the output file: editing the
+  // folder of the stain images left it as it was
+  connect(ui->lineEditStainsPath, SIGNAL(textChanged(QString)), this, SLOT(updateOkButton()));
   connect(ui->lineEditOutput, SIGNAL(textChanged(QString)), this, SLOT(updateOkButton()));
 
   ui->lineEditStainsPath->setText(getStainImagesDefaultPath());
@@ -101,12 +104,13 @@ GradientDomainDegradationDialog::chooseImageDir()
     dir = getStainImagesDefaultPath();
   }
   
- QString path =
+  const QString path =
     QFileDialog::getExistingDirectory(this,
-                                 tr("Stain images directory"),
-				      dir);
-
-  ui->lineEditStainsPath->setText(path); 
+                                      tr("Stain images directory"),
+                                      dir);
+  //B: a cancelled dialog emptied the folder
+  if (!path.isEmpty())
+    ui->lineEditStainsPath->setText(path);
 }
 
 void
@@ -144,8 +148,13 @@ GradientDomainDegradationDialog::isStainImagesDirValid() const
   if (path.isEmpty()) {
     return false;
   }
-  return QFileInfo(path).dir().exists();
-  //TODO: also check that there are images in directory
+  //B: the folder checked was the parent of the one given (QFileInfo::dir()),
+  // which nearly always exists: a folder that did not exist, or held no
+  // image, was accepted, and the degradation saved the image unchanged,
+  // silently. The folder must hold an image file.
+  const QDir dir(path);
+  return dir.exists() &&
+         !dir.entryList(getReadImageFilterList(), QDir::Files).isEmpty();
 }
 
 bool
