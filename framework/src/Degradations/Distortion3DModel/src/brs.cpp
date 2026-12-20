@@ -7,15 +7,26 @@
 #include <fstream>
 #include <new> //bad_alloc
 #include <iostream> //DEBUG
+#include <limits>
 #include <vector>
 
 #include "Mesh.hpp"
 
-//Comment/Uncomment the following line to disable/enable index buffer compression
+/*
+  The variant of the format: the indices compressed with
+  IndexBufferCompression (USE_INDEXBUFFERCOMPRESSION), and all the data
+  compressed with LZHAM (USE_LZHAM). A file written by one variant is not
+  read by another. Both are on: the meshes of data/Mesh use them. Defining
+  BRS_NO_INDEXBUFFERCOMPRESSION or BRS_NO_LZHAM turns one off (the tests
+  build the other variants, cf tests/Mesh/CMakeLists.txt).
+*/
+#ifndef BRS_NO_INDEXBUFFERCOMPRESSION
 #define USE_INDEXBUFFERCOMPRESSION 1
+#endif
 
-//Comment/Uncomment the following line to disable/enable lzham compression
+#ifndef BRS_NO_LZHAM
 #define USE_LZHAM
+#endif
 
 #ifdef USE_INDEXBUFFERCOMPRESSION
 #include "IndexBufferCompression/indexbuffercompression.h"
@@ -93,6 +104,24 @@ isBRSFile(const std::string &filename)
   }
   BRSType type;
   return readHeader(in, type);
+}
+
+/*
+  @return the number of bytes left to read in @a in, or 0 if it cannot
+  tell. A size read from a file cannot be larger than that.
+*/
+static uint64_t
+bytesLeft(std::istream &in)
+{
+  const std::streampos current = in.tellg();
+  if (!in || current < 0)
+    return 0;
+  in.seekg(0, std::ios::end);
+  const std::streampos end = in.tellg();
+  in.seekg(current);
+  if (!in || end < current)
+    return 0;
+  return static_cast<uint64_t>(end - current);
 }
 
 #ifdef USE_LZHAM
@@ -205,23 +234,6 @@ writeLZHAM(std::ostream &out, const char *data, size_t szb)
   return true;
 }
 
-/*
-  @return the number of bytes left to read in @a in, or 0 if it cannot
-  tell. A size read from a file cannot be larger than that.
-*/
-static uint64_t
-bytesLeft(std::istream &in)
-{
-  const std::streampos current = in.tellg();
-  if (!in || current < 0)
-    return 0;
-  in.seekg(0, std::ios::end);
-  const std::streampos end = in.tellg();
-  in.seekg(current);
-  if (!in || end < current)
-    return 0;
-  return static_cast<uint64_t>(end - current);
-}
 
 /*
   Read buffer @a data of size @a szb from input stream @a in compressed with LZHAM.
@@ -362,135 +374,6 @@ readLZHAM(std::istream &in, char *data, size_t szb)
 
 #endif //USE_LZHAM
 
-#ifndef USE_LZHAM
-
-//without LZHAM decompression
-
-bool
-readBRS(const std::string &filename, Mesh &mesh)
-{
-  std::ifstream in(filename.c_str(), std::ios::in | std::ios::binary);
-  if (!in) {
-    return false;
-  }
-  BRSType type;
-  bool readHeaderOk = readHeader(in, type);
-  if (!readHeaderOk)
-    return false;
-
-  uint32_t numVertices = 0;
-  in.read((char *)&numVertices, sizeof(numVertices));
-  if (in.bad())
-    return false;
-  uint32_t numTris = 0;
-  in.read((char *)&numTris, sizeof(numTris));
-  if (in.bad())
-    return false;
-  if (numVertices == 0 || numTris == 0)
-    return false;
-
-  {
-    mesh.allocateTriangles(numTris);
-
-#ifndef USE_INDEXBUFFERCOMPRESSION
-    const size_t s = mesh.numTriangles() * 3 * sizeof(uint32_t);
-    in.read((char *)mesh.triangles, s);
-#else
-    {
-      size_t size = 0;
-      in.read((char *)&size, sizeof(size));
-      size_t size8 = (size + 7) & (~7); //must be a multiple of 8 bytes.
-      uint8_t *data = (uint8_t *)malloc(size8);
-      if (data == nullptr)
-	return false;
-      in.read((char *)data, size);
-      if (in.bad()) {
-        mesh.clear();
-        return false;
-      }
-#ifndef NDEBUG
-      std::cerr << "read: size=" << size << " size8=" << size8
-                << " mesh.numTriangles()*3*sizeof(uint32_t)="
-                << mesh.numTriangles() * 3 * sizeof(uint32_t) << "\n";
-#endif
-      ReadBitstream rb(data, size8);
-      const bool decoded =
-        DecompressIndexBuffer(mesh.triangles.data(), mesh.numTriangles(), rb);
-      free(data);
-      if (!decoded) {
-        mesh.clear();
-        return false;
-      }
-
-#ifndef NDEBUG
-      {
-        std::cerr << "READ mesh.triangles: ";
-        //B: was 21 indices whatever the mesh holds
-        for (size_t i = 0; i < std::min<size_t>(21, mesh.triangles.size()); ++i)
-          std::cerr << mesh.triangles[i] << " ";
-        std::cerr << "\n";
-      }
-#endif //NDEBUG
-    }
-#endif
-
-    if (in.bad()) {
-      mesh.clear();
-      return false;
-    }
-  }
-  assert(mesh.numTriangles() == numTris);
-
-  assert(type & VERTICES);
-  {
-    mesh.allocateVertices(numVertices);
-
-    const size_t s = mesh.numVertices() * 3 * sizeof(float);
-
-    in.read((char *)mesh.vertices, s);
-    if (in.bad()) {
-      mesh.clear();
-      return false;
-    }
-  }
-  assert(mesh.numVertices() == numVertices);
-
-  if (type & TEXCOORDS) {
-    mesh.allocateTexCoords();
-
-    const size_t s = mesh.numVertices() * 2 * sizeof(float);
-
-    in.read((char *)mesh.texCoords, s);
-    if (in.bad()) {
-      mesh.clear();
-      return false;
-    }
-
-    assert(mesh.hasTexCoords());
-  }
-
-  if (type & NORMALS) {
-    mesh.allocateNormals();
-
-    const size_t s = mesh.numVertices() * 3 * sizeof(float);
-
-    in.read((char *)mesh.normals, s);
-    if (in.bad()) {
-      mesh.clear();
-      return false;
-    }
-
-    assert(mesh.hasNormals());
-  }
-
-  assert(mesh.isValid());
-
-  return true;
-}
-
-#else //USE_LZHAM
-
-//use LZHAM compression
 
 /*
   B: readBRS() trusted every count and size of the file. A crafted or
@@ -511,7 +394,13 @@ readBRS(const std::string &filename, Mesh &mesh)
   before it is used, the bit reader cannot read past its buffer and says
   when the stream asked for more than it holds, every index is checked,
   every read is checked with !in, and the buffers are vectors. A file
-  that fails any check gives false and an empty @a mesh.
+  that fails any check gives false and an empty @a mesh. (Without index
+  compression, the layout is [triangles][vertices][texcoords][normals].)
+
+  B: the variant without LZHAM did not compile (it read into the vectors
+  of the mesh as if they were pointers), and checked nothing of what it
+  read. It is readBRSAux() too: its data, the rest of the file, is what
+  LZHAM gives in the other variant, and decodeBRSData() checks it.
 */
 namespace {
 
@@ -539,9 +428,17 @@ readBRSAux(std::ifstream &in, Mesh &mesh)
   if (numVertices == 0 || numTris == 0)
     return false;
 
+#ifdef USE_LZHAM
   size_t totalSize = 0;
   if (!readValue(in, totalSize))
     return false;
+#else
+  //the data is the rest of the file
+  const uint64_t left = bytesLeft(in);
+  if (left > std::numeric_limits<size_t>::max())
+    return false;
+  const size_t totalSize = static_cast<size_t>(left);
+#endif //USE_LZHAM
 
   //what the counts imply, in 64 bits: none of this can overflow
   const uint64_t sv3 = uint64_t(numVertices) * 3 * sizeof(float);
@@ -557,6 +454,13 @@ readBRSAux(std::ifstream &in, Mesh &mesh)
       || totalSize > sizeof(size_t) + maxIndicesSize + verticesSize)
     return false;
 
+#ifndef USE_LZHAM
+  std::vector<unsigned char> buffer(totalSize);
+  in.read(reinterpret_cast<char *>(buffer.data()),
+          static_cast<std::streamsize>(totalSize));
+  if (!in)
+    return false;
+#else
   //The counts can be 2^32-1 each, so the bound above still allows a
   // terabyte. The data is compressed in what is left of the file, and
   // compression does not multiply data without bound: the meshes of
@@ -598,11 +502,10 @@ readBRSAux(std::ifstream &in, Mesh &mesh)
     return false;
 
 #endif //USE_LZHAM_HIGHLEVEL
+#endif //USE_LZHAM
 
   return decodeBRSData(type, numVertices, numTris, buffer.data(), totalSize, mesh);
 }
-
-#endif //USE_LZHAM
 
 static bool
 decodeBRSDataAux(int type,
@@ -729,8 +632,6 @@ decodeBRSData(int type,
   return ok;
 }
 
-#ifdef USE_LZHAM
-
 bool
 readBRS(const std::string &filename, Mesh &mesh)
 {
@@ -755,279 +656,94 @@ readBRS(const std::string &filename, Mesh &mesh)
   return ok;
 }
 
-#endif //USE_LZHAM
-
   /////////////////////////////////////////////////////////////
 
-#ifndef USE_LZHAM
+/*
+  Puts in @a data what follows the counts in a BRS file, as
+  decodeBRSData() takes it, before any LZHAM compression:
+  [size_t: index data size][index data][vertices][texcoords][normals], or
+  [triangles][vertices][texcoords][normals] without index compression.
+  The compression of the indices reorders the vertices.
 
-//without using LZHAM
-
-bool
-writeBRS(const std::string &filename, const Mesh &mesh)
+  B: each variant of writeBRS() made it: the one without LZHAM did not
+  compile (it wrote the vectors of the mesh as if they were pointers), and
+  the one with stored the values through a float * just after the index
+  data, of any size: misaligned, which is undefined. The values of unused
+  vertices were not written, and the file got what malloc() left there.
+*/
+static bool
+encodeBRSData(const Mesh &mesh, std::vector<unsigned char> &data)
 {
-  if (!mesh.isValid())
-    return false;
+  const size_t numValues =
+    size_t(mesh.numVertices()) *
+    (3 + (mesh.hasTexCoords() ? 2 : 0) + (mesh.hasNormals() ? 3 : 0));
 
-  std::ofstream out(filename.c_str(), std::ios::out | std::ios::binary);
-  if (!out) {
-    return false;
-  }
-
-  const BRSType type =
-    (BRSType)(VERTICES | (mesh.hasTexCoords() ? TEXCOORDS : VERTICES) |
-              (mesh.hasNormals() ? NORMALS : VERTICES));
-
-  const uint32_t header = HEADER | type;
-
-  out.write((const char *)&header, sizeof(uint32_t));
-  if (out.bad())
-    return false;
-
-  const uint32_t numVertices = mesh.numVertices();
-  out.write((const char *)&numVertices, sizeof(uint32_t));
-  if (out.bad())
-    return false;
-  const uint32_t numTriangles = mesh.numTriangles();
-  out.write((const char *)&numTriangles, sizeof(uint32_t));
-  if (out.bad())
-    return false;
-
-  {
 #ifndef USE_INDEXBUFFERCOMPRESSION
-    const size_t s = mesh.numTriangles() * 3 * sizeof(float);
-    out.write((const char *)mesh.triangles, s);
 
-    {
-      const size_t s = mesh.numVertices() * 3 * sizeof(float);
-      out.write((const char *)mesh.vertices, s);
-      if (out.bad())
-        return false;
+  const size_t trianglesSize = mesh.triangles.size() * sizeof(uint32_t);
+  data.assign(trianglesSize + numValues * sizeof(float), 0);
+  unsigned char *d = data.data();
+  memcpy(d, mesh.triangles.data(), trianglesSize);
+  d += trianglesSize;
+  for (const std::vector<float> *values :
+       { &mesh.vertices, &mesh.texCoords, &mesh.normals }) {
+    if (values->empty()) {
+      continue; //memcpy() of nullptr is undefined, even for 0 bytes
     }
-
-    if (mesh.hasTexCoords()) {
-      const size_t s = mesh.numVertices() * 2 * sizeof(float);
-      out.write((const char *)mesh.texCoords, s);
-      if (out.bad())
-        return false;
-    }
-
-    if (mesh.hasNormals()) {
-      const size_t s = mesh.numVertices() * 3 * sizeof(float);
-      out.write((const char *)mesh.normals, s);
-      if (out.bad())
-        return false;
-    }
-
-#else
-    {
-#ifndef NDEBUG
-      {
-        std::cerr << "SAVE mesh.triangles: ";
-        //B: was 21 indices whatever the mesh holds
-        for (size_t i = 0; i < std::min<size_t>(21, mesh.triangles.size()); ++i)
-          std::cerr << mesh.triangles[i] << " ";
-        std::cerr << "\n";
-      }
-#endif //NDEBUG
-
-      const size_t initialBufferCapacity =
-        4096; //arbitrary //should be a multiple of 8 and > 0
-      WriteBitstream wb(initialBufferCapacity);
-      const IndexBufferCompressionFormat format =
-        IBCF_PER_TRIANGLE_PREFIX_ENTROPY; //IBCF_PER_TRIANGLE_1; //IBCF_AUTO;
-      uint32_t *vertexRemap =
-        (uint32_t *)malloc(mesh.numVertices() * sizeof(uint32_t));
-      if (vertexRemap == nullptr) {
-	return false;
-      }
-      CompressIndexBuffer(mesh.triangles.data(),
-                          mesh.numTriangles(),
-                          vertexRemap,
-                          mesh.numVertices(),
-                          format,
-                          wb);
-      wb.Finish();
-
-#ifndef NDEBUG
-      {
-        uint32_t c = 0;
-        uint32_t r = 0;
-        for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
-          c += (vertexRemap[i] == 0xFFFFFFFF);
-          r += (vertexRemap[i] != i);
-        }
-        std::cerr << "number of unused vertices=" << c << "/"
-                  << mesh.numVertices() << "\n";
-        std::cerr << "number of remapped vertices=" << r << "/"
-                  << mesh.numVertices() << "\n";
-        int remap = 0;
-        for (uint32_t i = 0; i < mesh.numVertices() && remap < 12; ++i) {
-          if (i != vertexRemap[i]) {
-            std::cerr << i << " -> " << vertexRemap[i] << "\n";
-            ++remap;
-          }
-        }
-      }
-#endif //NDEBUG
-
-      //save compressed triangles indices
-      size_t size = wb.ByteSize();
-      out.write((const char *)&size, sizeof(size));
-      if (out.bad())
-        return false;
-      out.write((const char *)wb.RawData(), size);
-#ifndef NDEBUG
-      std::cerr << "original size  =" << mesh.numTriangles() * 3 * sizeof(float)
-                << "\n";
-      std::cerr << "compressed size=" << size << "\n";
-#endif //NDEBUG
-
-      //save vertices (with remap)
-      {
-        const size_t nv3 = mesh.numVertices() * 3;
-        std::vector<float> v(nv3);
-
-        for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
-          const uint32_t oldInd = i;
-          const uint32_t newInd = vertexRemap[i];
-          if (newInd != 0xFFFFFFFF) {
-            assert(newInd < v.size() / 3);
-            assert(oldInd < mesh.numVertices());
-            v[3 * newInd + 0] = mesh.vertices[3 * oldInd + 0];
-            v[3 * newInd + 1] = mesh.vertices[3 * oldInd + 1];
-            v[3 * newInd + 2] = mesh.vertices[3 * oldInd + 2];
-          }
-        }
-        const size_t s = nv3 * sizeof(float);
-        out.write((const char *)v.data(), s);
-        if (out.bad())
-          return false;
-      }
-
-      //save texcoords if any (with remap)
-      if (mesh.hasTexCoords()) {
-        const size_t nv2 = mesh.numVertices() * 2;
-        std::vector<float> v(nv2);
-
-        for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
-          const uint32_t oldInd = i;
-          const uint32_t newInd = vertexRemap[i];
-          if (newInd != 0xFFFFFFFF) {
-            assert(newInd < v.size() / 2);
-            assert(oldInd < mesh.numVertices());
-            v[2 * newInd + 0] = mesh.texCoords[2 * oldInd + 0];
-            v[2 * newInd + 1] = mesh.texCoords[2 * oldInd + 1];
-          }
-        }
-        const size_t s = nv2 * sizeof(float);
-        out.write((const char *)v.data(), s);
-        if (out.bad())
-          return false;
-      }
-
-      //save normals if any (with remap)
-      if (mesh.hasNormals()) {
-        const size_t nv3 = mesh.numVertices() * 3;
-        std::vector<float> v(nv3);
-
-        for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
-          const uint32_t oldInd = i;
-          const uint32_t newInd = vertexRemap[i];
-          if (newInd != 0xFFFFFFFF) {
-            assert(newInd < v.size() / 3);
-            assert(oldInd < mesh.numVertices());
-            v[3 * newInd + 0] = mesh.normals[3 * oldInd + 0];
-            v[3 * newInd + 1] = mesh.normals[3 * oldInd + 1];
-            v[3 * newInd + 2] = mesh.normals[3 * oldInd + 2];
-          }
-        }
-        const size_t s = nv3 * sizeof(float);
-        out.write((const char *)v.data(), s);
-        if (out.bad())
-          return false;
-      }
-
-      /*
-      //remap
-      {
-        const size_t nv3 = mesh.numVertices()*3;
-        std::vector<float> v(nv3);
-
-        for (size_t i=0; i<nv3; ++i) {
-          v[i] = mesh.vertices[i];
-        }
-
-        for (uint32_t i=0; i<mesh.numVertices(); ++i) {
-          const uint32_t oldInd = i;
-          const uint32_t newInd = vertexRemap[i];
-          if (newInd != 0xFFFFFFFF) {
-            assert(newInd < mesh.numVertices());
-            assert(oldInd < v.size()/3);
-            mesh.vertices[3*newInd+0] = v[3*oldInd+0];
-            mesh.vertices[3*newInd+1] = v[3*oldInd+1];
-            mesh.vertices[3*newInd+2] = v[3*oldInd+2];
-          }
-        }
-
-        if (mesh.hasNormals()) {
-          for (size_t i=0; i<nv3; ++i) {
-            assert(i < v.size());
-            v[i] = mesh.normals[i];
-          }
-
-          for (uint32_t i=0; i<mesh.numVertices(); ++i) {
-            const uint32_t oldInd = i;
-            const uint32_t newInd = vertexRemap[i];
-            if (newInd != 0xFFFFFFFF) {
-              assert(newInd < mesh.numVertices());
-              assert(oldInd < v.size()/3);
-              mesh.normals[3*newInd+0] = v[3*oldInd+0];
-              mesh.normals[3*newInd+1] = v[3*oldInd+1];
-              mesh.normals[3*newInd+2] = v[3*oldInd+2];
-            }
-          }
-
-        }
-
-        if (mesh.hasTexCoords()) {
-          const size_t nv2 = mesh.numVertices()*2;
-          v.resize(nv2);
-          for (size_t i=0; i<nv2; ++i) {
-            assert(i < v.size());
-            v[i] = mesh.normals[i];
-          }
-
-          for (uint32_t i=0; i<mesh.numVertices(); ++i) {
-            const uint32_t oldInd = i;
-            const uint32_t newInd = vertexRemap[i];
-            if (newInd != 0xFFFFFFFF) {
-              assert(newInd < mesh.numVertices());
-              assert(oldInd < v.size()/2);
-              mesh.texCoords[2*newInd+0] = v[2*oldInd+0];
-              mesh.texCoords[2*newInd+1] = v[2*oldInd+1];
-            }
-          }
-
-        }
-
-      }
-      */
-
-      free(vertexRemap);
-    }
-#endif //! USE_INDEXBUFFERCOMPRESSION
-
-    if (out.bad())
-      return false;
+    memcpy(d, values->data(), values->size() * sizeof(float));
+    d += values->size() * sizeof(float);
   }
 
+#else //USE_INDEXBUFFERCOMPRESSION
+
+  const size_t initialBufferCapacity =
+    4096; //arbitrary //should be a multiple of 8 and > 0
+  WriteBitstream wb(initialBufferCapacity);
+  const IndexBufferCompressionFormat format =
+    IBCF_PER_TRIANGLE_PREFIX_ENTROPY; //IBCF_PER_TRIANGLE_1; //IBCF_AUTO;
+  std::vector<uint32_t> vertexRemap(mesh.numVertices());
+  CompressIndexBuffer(mesh.triangles.data(),
+                      mesh.numTriangles(),
+                      vertexRemap.data(),
+                      mesh.numVertices(),
+                      format,
+                      wb);
+  wb.Finish();
+
+  //the exact size, all 0: unused vertices are left so
+  const size_t size = wb.ByteSize();
+  data.assign(sizeof(size) + size + numValues * sizeof(float), 0);
+  unsigned char *d = data.data();
+  memcpy(d, &size, sizeof(size));
+  d += sizeof(size);
+  memcpy(d, wb.RawData(), size);
+  d += size;
+
+  //@a values (@a n per vertex) at @a d, in the order of vertexRemap. The
+  // values are copied with memcpy(): d is not aligned for floats.
+  for (const std::vector<float> *values :
+       { &mesh.vertices, &mesh.texCoords, &mesh.normals }) {
+    if (values->empty()) {
+      continue;
+    }
+    const uint32_t n = static_cast<uint32_t>(values->size() / mesh.numVertices());
+    for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
+      const uint32_t newInd = vertexRemap[i];
+      if (newInd != 0xFFFFFFFF) {
+        assert(newInd < mesh.numVertices());
+        memcpy(d + size_t(n) * newInd * sizeof(float),
+               values->data() + size_t(n) * i, n * sizeof(float));
+      }
+    }
+    d += values->size() * sizeof(float);
+  }
+
+#endif //USE_INDEXBUFFERCOMPRESSION
+
+  assert(d == data.data() + data.size());
   return true;
 }
 
-#else //USE_LZHAM
-
-//with LZHAM compression
 bool
 writeBRS(const std::string &filename, const Mesh &mesh)
 {
@@ -1045,245 +761,30 @@ writeBRS(const std::string &filename, const Mesh &mesh)
 			 (mesh.hasNormals() ? NORMALS : VERTICES));
 
   const uint32_t header = HEADER | type;
-
   out.write((const char *)&header, sizeof(uint32_t));
-  if (out.bad())
-    return false;
-
   const uint32_t numVertices = mesh.numVertices();
   out.write((const char *)&numVertices, sizeof(uint32_t));
-  if (out.bad())
-    return false;
   const uint32_t numTriangles = mesh.numTriangles();
   out.write((const char *)&numTriangles, sizeof(uint32_t));
-  if (out.bad())
+  if (!out)
     return false;
 
-  const size_t sv3 = mesh.numVertices() * 3 * sizeof(float);
-  const size_t sv2 = mesh.numVertices() * 2 * sizeof(float);
-  size_t totalSize = sv3;
-  if (mesh.hasNormals())
-    totalSize += sv3;
-  if (mesh.hasTexCoords())
-    totalSize += sv2;
-
-  unsigned char *BUF = nullptr;
-
-  unsigned char *cBUF = nullptr;
-
-  {
-#ifndef USE_INDEXBUFFERCOMPRESSION
-    const size_t s = mesh.numTriangles() * 3 * sizeof(float);
-
-    totalSize += s;
-    BUF = (unsigned char *)malloc(totalSize);
-    if (BUF == nullptr)
+  std::vector<unsigned char> data;
+  try {
+    if (!encodeBRSData(mesh, data))
       return false;
-    cBUF = BUF;
-
-    memcpy(cBUF, mesh.triangles.data(), s);
-    cBUF += s;
-
-    {
-      memcpy(cBUF, mesh.vertices.data(), sv3);
-      cBUF += sv3;
-      assert(cBUF <= BUF + totalSize);
-    }
-
-    if (mesh.hasTexCoords()) {
-      memcpy(cBUF, mesh.texCoords.data(), sv2);
-      cBUF += sv2;
-      assert(cBUF <= BUF + totalSize);
-    }
-
-    if (mesh.hasNormals()) {
-      memcpy(cBUF, mesh.normals.data(), sv3);
-      cBUF += sv3;
-      assert(cBUF <= BUF + totalSize);
-    }
-
-#else // USE_INDEXBUFFERCOMPRESSION
-    {
-
-#ifndef NDEBUG
-      {
-        std::cerr << "SAVE mesh.triangles: ";
-        //B: was 21 indices whatever the mesh holds
-        for (size_t i = 0; i < std::min<size_t>(21, mesh.triangles.size()); ++i)
-          std::cerr << mesh.triangles[i] << " ";
-        std::cerr << "\n";
-      }
-#endif //NDEBUG
-
-      const size_t initialBufferCapacity =
-        4096; //arbitrary //should be a multiple of 8 and > 0
-      WriteBitstream wb(initialBufferCapacity);
-      const IndexBufferCompressionFormat format =
-        IBCF_PER_TRIANGLE_PREFIX_ENTROPY; //IBCF_PER_TRIANGLE_1; //IBCF_AUTO;
-      uint32_t *vertexRemap =
-        (uint32_t *)malloc(mesh.numVertices() * sizeof(uint32_t));
-      if (vertexRemap == nullptr) {
-	return false;
-      }
-      CompressIndexBuffer(mesh.triangles.data(),
-                          mesh.numTriangles(),
-                          vertexRemap,
-                          mesh.numVertices(),
-                          format,
-                          wb);
-      wb.Finish();
-
-#ifndef NDEBUG
-      {
-        //print stats
-        uint32_t c = 0;
-        uint32_t r = 0;
-        for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
-          c += (vertexRemap[i] == 0xFFFFFFFF);
-          r += (vertexRemap[i] != i);
-        }
-        std::cerr << "number of unused vertices=" << c << "/"
-                  << mesh.numVertices() << "\n";
-        std::cerr << "number of remapped vertices=" << r << "/"
-                  << mesh.numVertices() << "\n";
-        int remap = 0;
-        for (uint32_t i = 0; i < mesh.numVertices() && remap < 12; ++i) {
-          if (i != vertexRemap[i]) {
-            std::cerr << i << " -> " << vertexRemap[i] << "\n";
-            ++remap;
-          }
-        }
-      }
-#endif
-
-      const size_t size = wb.ByteSize();
-      const size_t s1 = sizeof(size);
-
-      totalSize += size + s1;
-
-#ifndef NDEBUG
-      std::cerr << "totalSize=" << totalSize << "\n";
-#endif //NDEBUG
-
-      BUF = static_cast<unsigned char *>( malloc(totalSize) );
-      if (BUF == nullptr) {
-	return false;
-      }
-      cBUF = BUF;
-
-      memcpy(cBUF, &size, s1);
-      cBUF += s1;
-      memcpy(cBUF, wb.RawData(), size);
-      cBUF += size;
-      assert(cBUF <= BUF + totalSize);
-
-      /*
-        B: the values were stored through a float * at cBUF, which follows
-        the compressed index buffer, of any size: misaligned, which is
-        undefined. The values of the unused vertices were not written, and
-        the file got what malloc() left there. They are remapped into a
-        vector of zeros, and copied.
-      */
-      //copy @a values (@a n per vertex), with remap
-      const auto copyRemapped = [&](const std::vector<float> &values,
-                                    uint32_t n) {
-        std::vector<float> dst(size_t(mesh.numVertices()) * n, 0.f);
-        for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
-          const uint32_t oldInd = i;
-          const uint32_t newInd = vertexRemap[i];
-          if (newInd != 0xFFFFFFFF) {
-            assert(newInd < mesh.numVertices());
-            for (uint32_t k = 0; k < n; ++k) {
-              dst[n * newInd + k] = values[n * oldInd + k];
-            }
-          }
-        }
-        memcpy(cBUF, dst.data(), dst.size() * sizeof(float));
-        cBUF += dst.size() * sizeof(float);
-        assert(cBUF <= BUF + totalSize);
-      };
-
-      copyRemapped(mesh.vertices, 3);
-      if (mesh.hasTexCoords()) {
-        copyRemapped(mesh.texCoords, 2);
-      }
-      if (mesh.hasNormals()) {
-        copyRemapped(mesh.normals, 3);
-      }
-
-      /*
-      //remap
-      {
-        const size_t nv3 = mesh.numVertices()*3;
-        std::vector<float> v(nv3);
-
-        for (size_t i=0; i<nv3; ++i) {
-          v[i] = mesh.vertices[i];
-        }
-
-        for (uint32_t i=0; i<mesh.numVertices(); ++i) {
-          const uint32_t oldInd = i;
-          const uint32_t newInd = vertexRemap[i];
-          if (newInd != 0xFFFFFFFF) {
-            assert(newInd < mesh.numVertices());
-            assert(oldInd < v.size()/3);
-            mesh.vertices[3*newInd+0] = v[3*oldInd+0];
-            mesh.vertices[3*newInd+1] = v[3*oldInd+1];
-            mesh.vertices[3*newInd+2] = v[3*oldInd+2];
-          }
-        }
-
-        if (mesh.hasNormals()) {
-          for (size_t i=0; i<nv3; ++i) {
-            assert(i < v.size());
-            v[i] = mesh.normals[i];
-          }
-
-          for (uint32_t i=0; i<mesh.numVertices(); ++i) {
-            const uint32_t oldInd = i;
-            const uint32_t newInd = vertexRemap[i];
-            if (newInd != 0xFFFFFFFF) {
-              assert(newInd < mesh.numVertices());
-              assert(oldInd < v.size()/3);
-              mesh.normals[3*newInd+0] = v[3*oldInd+0];
-              mesh.normals[3*newInd+1] = v[3*oldInd+1];
-              mesh.normals[3*newInd+2] = v[3*oldInd+2];
-            }
-          }
-
-        }
-
-        if (mesh.hasTexCoords()) {
-          const size_t nv2 = mesh.numVertices()*2;
-          v.resize(nv2);
-          for (size_t i=0; i<nv2; ++i) {
-            assert(i < v.size());
-            v[i] = mesh.normals[i];
-          }
-
-          for (uint32_t i=0; i<mesh.numVertices(); ++i) {
-            const uint32_t oldInd = i;
-            const uint32_t newInd = vertexRemap[i];
-            if (newInd != 0xFFFFFFFF) {
-              assert(newInd < mesh.numVertices());
-              assert(oldInd < v.size()/2);
-              mesh.texCoords[2*newInd+0] = v[2*oldInd+0];
-              mesh.texCoords[2*newInd+1] = v[2*oldInd+1];
-            }
-          }
-
-        }
-
-      }
-
-      */
-
-      free(vertexRemap);
-    }
-#endif //USE_INDEXBUFFERCOMPRESSION
   }
+  catch (const std::bad_alloc &) {
+    return false;
+  }
+  const size_t totalSize = data.size();
 
-  assert(cBUF == BUF + totalSize);
+#ifndef USE_LZHAM
+
+  out.write(reinterpret_cast<const char *>(data.data()),
+            static_cast<std::streamsize>(totalSize));
+
+#else //USE_LZHAM
 
 #ifdef USE_LZHAM_HIGHLEVEL
 
@@ -1304,8 +805,7 @@ writeBRS(const std::string &filename, const Mesh &mesh)
   const int level = Z_BEST_COMPRESSION;
 
   uLong cmp_len = totalSizeComp;
-  const int cmp_status = compress2(BUFCOMP, &cmp_len, BUF, totalSize, level);
-  free(BUF);
+  const int cmp_status = compress2(BUFCOMP, &cmp_len, data.data(), totalSize, level);
   if (cmp_status != Z_OK) {
     free(BUFCOMP);
     return false;
@@ -1334,18 +834,14 @@ writeBRS(const std::string &filename, const Mesh &mesh)
 
   out.write((const char *)&totalSize, sizeof(totalSize));
 
-  const bool writeOk = writeLZHAM(out, (const char *)BUF, totalSize);
-  free(BUF);
-  if (!writeOk) {
+  if (!writeLZHAM(out, (const char *)data.data(), totalSize)) {
     return false;
   }
 
 #endif //USE_LZHAM_HIGHLEVEL
-
-  if (out.bad())
-    return false;
-
-  return true;
-}
-
 #endif //USE_LZHAM
+
+  //B: was out.bad(), which a failed write does not always set
+  out.flush();
+  return static_cast<bool>(out);
+}
