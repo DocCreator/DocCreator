@@ -2,6 +2,7 @@
 SET(TESTS_MESH_SRC
   testMesh.cpp
   testBRS.cpp
+  testCheckEdges.cpp
   testOBJ.cpp
   )
 
@@ -19,3 +20,6 @@ FOREACH(FILE ${TESTS_MESH_SRC})
     )
   add_test(${TRGT} ${TRGT})
 ENDFOREACH(FILE)
+#the check of the edges was quadratic: 16 s for 180,000 triangles, much
+#more for the 500,000 of this test
+set_tests_properties(testCheckEdges PROPERTIES TIMEOUT 60)

@@ -1023,88 +1023,103 @@ struct hash<Edge>
 };
 }
 
+namespace {
+
+//the uses of an edge by the triangles, cf check_EdgesH()
+struct EdgeUse
+{
+  uint32_t firstTriangle; //the first triangle that uses the edge
+  uint32_t count;         //the number of triangles that use it
+  bool forward;           //whether the first one goes from the smaller index
+};
+
+//hash of the key of an edge, its two vertex indices (splitmix64)
+struct EdgeKeyHash
+{
+  std::size_t operator()(uint64_t k) const
+  {
+    k += 0x9e3779b97f4a7c15ULL;
+    k = (k ^ (k >> 30)) * 0xbf58476d1ce4e5b9ULL;
+    k = (k ^ (k >> 27)) * 0x94d049bb133111ebULL;
+    return static_cast<std::size_t>(k ^ (k >> 31));
+  }
+};
+
+void
+printTriangle(const uint32_t *triangles, uint32_t t)
+{
+  std::cerr << "  tri " << t << ": " << triangles[3 * t + 0] << ", "
+            << triangles[3 * t + 1] << ", " << triangles[3 * t + 2] << "\n";
+}
+
+} //namespace
+
+/*
+  B: each wrongly oriented edge made it scan all the triangles, to print the
+  ones around it: a mesh whose winding was flipped over a large part took a
+  time quadratic in its number of triangles (about 10^11 steps for a
+  million), and flooded stderr. Each edge is now looked up once, in one
+  table, and only the first errors are detailed.
+*/
 bool
 check_EdgesH(const Mesh &mesh)
 {
-  std::vector<Edge> edges;
-
-  using HASH_MAP = std::unordered_map<Edge, uint32_t>;
-  HASH_MAP edgesH;  //store triangle indices
-  HASH_MAP edgesH2; //store frequencies
-
-  bool result = true;
-
-  //const size_t vertexCount = mesh.numVertices();
-  const size_t triangleCount = mesh.numTriangles();
-
-  const size_t maxEdgeCount = triangleCount * 3;
-  edgesH.reserve(maxEdgeCount);
-
+  const uint32_t triangleCount = mesh.numTriangles();
   const uint32_t *triangles = mesh.triangles.data();
-  for (size_t a = 0; a < triangleCount; ++a) {
+
+  //the edges, by their vertex indices, the smaller one first
+  std::unordered_map<uint64_t, EdgeUse, EdgeKeyHash> edges;
+  edges.reserve(3 * static_cast<size_t>(triangleCount) / 2 + 1);
+
+  const size_t maxDetailed = 5;
+  size_t numWrongOrientation = 0; //edges used twice in the same direction
+  size_t numNonManifold = 0;      //edges used by more than two triangles
+
+  for (uint32_t a = 0; a < triangleCount; ++a) {
     uint32_t i1 = triangles[3 * a + 2];
     for (int b = 0; b < 3; ++b) {
       const uint32_t i2 = triangles[3 * a + b];
-      Edge e;
-      e.vertexIndex[0] = i1;
-      e.vertexIndex[1] = i2;
-      HASH_MAP::const_iterator itF = edgesH.find(e);
-      if (itF != edgesH.end() && itF->first == e) {
-        std::cerr
-          << "Edge between vertex indices " << i1 << " & " << i2
-          << " present both for tri " << itF->second << " & " << a
-          << " with same orientation  ! There is a wrong orientation !!\n";
-
-        std::cerr << "  tri " << a << ": " << triangles[3 * a + 0] << ", "
-                  << triangles[3 * a + 1] << ", " << triangles[3 * a + 2]
-                  << "\n";
-        std::cerr << "  tri " << itF->second << ": "
-                  << triangles[3 * itF->second + 0] << ", "
-                  << triangles[3 * itF->second + 1] << ", "
-                  << triangles[3 * itF->second + 2] << "\n";
-
-        for (uint32_t k = 0; k < triangleCount; ++k) {
-          if (triangles[3 * k + 0] == i1 || triangles[3 * k + 1] == i1 ||
-              triangles[3 * k + 2] == i1 || triangles[3 * k + 0] == i2 ||
-              triangles[3 * k + 1] == i2 || triangles[3 * k + 2] == i2) {
-            std::cerr << "  other tri " << k << ": " << triangles[3 * k + 0]
-                      << ", " << triangles[3 * k + 1] << ", "
-                      << triangles[3 * k + 2] << "\n";
+      const bool forward = (i1 < i2);
+      const uint64_t key =
+        forward ? ((static_cast<uint64_t>(i1) << 32) | i2)
+                : ((static_cast<uint64_t>(i2) << 32) | i1);
+      const auto inserted = edges.try_emplace(key, EdgeUse{ a, 1, forward });
+      if (!inserted.second) {
+        EdgeUse &use = inserted.first->second;
+        ++use.count;
+        if (use.count == 2 && use.forward == forward) {
+          if (++numWrongOrientation <= maxDetailed) {
+            std::cerr << "Edge between vertex indices " << i1 << " & " << i2
+                      << " present both for tri " << use.firstTriangle
+                      << " & " << a
+                      << " with same orientation  ! There is a wrong "
+                         "orientation !!\n";
+            printTriangle(triangles, use.firstTriangle);
+            printTriangle(triangles, a);
+          }
+        } else if (use.count == 3) {
+          if (++numNonManifold <= maxDetailed) {
+            std::cerr << "Edge between vertex indices " << i1 << " & " << i2
+                      << " shared by more than 2 triangles (tri "
+                      << use.firstTriangle << ", tri " << a << ", ...)\n";
           }
         }
-
-        result = false;
       }
-      edgesH[e] = a;
-
-      Edge e2;
-      if (i1 < i2) {
-        e2.vertexIndex[0] = i1;
-        e2.vertexIndex[1] = i2;
-      } else {
-        e2.vertexIndex[0] = i2;
-        e2.vertexIndex[1] = i1;
-      }
-      edgesH2[e2] += 1;
-
       i1 = i2;
     }
   }
 
-  const size_t numEdges = edgesH.size();
-  edges.resize(numEdges);
-  for (HASH_MAP::const_iterator it = edgesH2.cbegin(); it != edgesH2.cend();
-       ++it) {
-    if (it->second > 2) {
-      std::cerr << "Edge between vertex indices " << it->first.vertexIndex[0]
-                << " & " << it->first.vertexIndex[1] << " present "
-                << it->second << " times ! \n";
-
-      result = false;
+  if (numWrongOrientation + numNonManifold > 0) {
+    std::cerr << "check_EdgesH: " << numWrongOrientation
+              << " edges with a wrong orientation, " << numNonManifold
+              << " edges shared by more than 2 triangles";
+    if (numWrongOrientation > maxDetailed || numNonManifold > maxDetailed) {
+      std::cerr << " (the first " << maxDetailed << " of each above)";
     }
+    std::cerr << "\n";
+    return false;
   }
-
-  return result;
+  return true;
 }
 
 std::vector<Edge>
