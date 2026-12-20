@@ -84,9 +84,13 @@ namespace {
 
 TEST_CASE("check_EdgesH accepts consistently oriented meshes")
 {
+  //made before the capture: makeSphereMesh() writes a trace in a debug
+  // build
+  const Mesh grid = makeGrid(4, 3);
+  const Mesh sphere = makeSphereMesh(1.f, 12, 24, true);
   CerrCapture cerr;
-  REQUIRE(check_EdgesH(makeGrid(4, 3)));
-  REQUIRE(check_EdgesH(makeSphereMesh(1.f, 12, 24, true)));
+  REQUIRE(check_EdgesH(grid));
+  REQUIRE(check_EdgesH(sphere));
   REQUIRE(cerr.str().empty());
 }
 
