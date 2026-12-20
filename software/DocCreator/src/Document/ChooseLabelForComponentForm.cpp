@@ -94,9 +94,10 @@ ChooseLabelForComponentForm::ChooseLabelForComponentForm(
 
   //loadFontNamesFromTmpFolder();
   //loading document image
-  const QString path =
-    Context::BackgroundContext::instance()->getPath() +
-    Context::BackgroundContext::instance()->getCurrentBackground();
+  //B: was getPath() + the background, wrong for an absolute path (an
+  // imported background, or one made by a degradation)
+  const QString path = Context::BackgroundContext::instance()->getFilePath(
+    Context::BackgroundContext::instance()->getCurrentBackground());
   QImage tmp_bg(path);
   //const QSize size = docController->toQImage().size(); //B: we want only image size !!!!!
   const QSize size = docController->getImageSize();

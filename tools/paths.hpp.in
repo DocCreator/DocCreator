@@ -1,13 +1,7 @@
-#ifndef TESTS_PATHS_HPP
-#define TESTS_PATHS_HPP
+#ifndef TOOLS_PATHS_HPP
+#define TOOLS_PATHS_HPP
 
-const char *STAIN_IMAGES_PATH="@STAINIMAGES_DATA_SRC_DIRECTORY@";
+//the data of the source tree, for the program run from the build tree
+const char *SOURCE_DATA_PATH="@DATA_SRC_DIRECTORY@";
 
-const char *PHANTOM_PATTERNS_PATH="@PHANTOMPATTERNS_DATA_SRC_DIRECTORY@";
-
-const char *HOLES_PATTERNS_PATH="@HOLESPATTERNS_DATA_SRC_DIRECTORY@";
-
-const char *MESHES_PATH="@MESHES_DATA_SRC_DIRECTORY@";
-
-
-#endif /* ! TESTS_PATHS_HPP */
+#endif /* ! TOOLS_PATHS_HPP */

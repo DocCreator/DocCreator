@@ -1,6 +1,7 @@
 
 
 SET(TESTS_MODELS_SRC
+  testBackgroundContext.cpp
   testCharacter.cpp
   testDocNode.cpp
   testDocModel.cpp

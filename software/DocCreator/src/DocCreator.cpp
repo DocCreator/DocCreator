@@ -395,6 +395,8 @@ DocCreator::initialize()
                  .toStdString()
             << std::endl;
   Context::BackgroundContext::initialize(backgroundpath);
+  //the backgrounds imported, cf importBackground()
+  Context::BackgroundContext::instance()->addImportedBackgrounds();
   Context::BackgroundContext::instance()->setCurrentBackground(
     Core::ConfigurationManager::get(AppConfigMainGroup, AppConfigDefaultBackbg)
       .toString()); //B:TODO: why was-it commented on AntoineBilly version ???
@@ -920,15 +922,37 @@ DocCreator::importBackground()
   QString imagePath = QFileDialog::getOpenFileName(
     this, tr("Import a background..."), QString(), getReadImageFilter());
   if (!imagePath.isEmpty() && !imagePath.isNull()) {
-    QFile file(imagePath);
-    QFileInfo fi(file);
-    QString background = fi.fileName();
-    if (file.copy(QString(Context::BackgroundContext::instance()->getPath() +
-                          background))) {
-      addBackground(background);
+    /*
+      B: the image was copied into the backgrounds folder of the data:
+      read-only in Program Files, where the import always failed, and part
+      of the signed bundle on macOS, whose signature it broke. A file of the
+      same name was not replaced, and the import failed too. The image is
+      copied into the data folder of the user, under a name not taken yet,
+      and listed from there at the next start.
+    */
+    const QString dirPath = Context::BackgroundContext::importedPath();
+    if (!QDir().mkpath(dirPath)) {
+      QMessageBox::warning(this, tr("Copy failed"),
+                           tr("Unable to create the folder %1.").arg(dirPath));
+      return;
+    }
+    const QDir dir(dirPath);
+    const QFileInfo fi(imagePath);
+    QString destination = dir.absoluteFilePath(fi.fileName());
+    for (int index = 1; QFileInfo::exists(destination); ++index) {
+      destination = dir.absoluteFilePath(fi.completeBaseName() +
+                                         QStringLiteral("_%1.").arg(index) +
+                                         fi.suffix());
+    }
+    if (QFile::copy(imagePath, destination)) {
+      //an absolute path, cf BackgroundContext::getFilePath()
+      Context::BackgroundContext::instance()->addBackground(destination);
+      addBackground(destination);
     } else {
       QMessageBox::warning(
-        this, tr("Copy failed"), tr("Import of the background has failed."));
+        this, tr("Copy failed"),
+        tr("Import of the background has failed: unable to copy %1 to %2.")
+          .arg(imagePath, destination));
     }
   }
 }
@@ -2169,13 +2193,16 @@ DocCreator::changeFont(const QString &fontName)
 void
 DocCreator::addBackground(const QString &background)
 {
-  QString path = Context::BackgroundContext::instance()->getPath();
-
-  path.append(background);
+  //B: was getPath() + background, wrong for an absolute path
+  const QString path =
+    Context::BackgroundContext::instance()->getFilePath(background);
 
   QImage icon(path);
 
+  //the name of the background is the data of the item: the text is the
+  // name of its file, without the folder of an absolute path
   _backgroundComboBox->addItem(QIcon(QPixmap::fromImage(icon).scaled(21, 30)),
+                               QFileInfo(background).fileName(),
                                background);
 }
 
@@ -2202,7 +2229,7 @@ DocCreator::createBackgroundSelector()
   //    BackgroundContext::instance()->getCurrentBackground().toStdString()<<
   //    std::endl;
 
-  _backgroundComboBox->setCurrentIndex(_backgroundComboBox->findText(
+  _backgroundComboBox->setCurrentIndex(_backgroundComboBox->findData(
     Context::BackgroundContext::instance()->getCurrentBackground()));
   //    std::cout << backgroundList.size() << " " <<
   //    BackgroundContext::instance()->getCurrentBackground().toStdString()<<
@@ -2213,9 +2240,12 @@ DocCreator::createBackgroundSelector()
   t->addWidget(_backgroundComboBox);
 
   connect(_backgroundComboBox,
-          SIGNAL(currentTextChanged(QString)),
+          QOverload<int>::of(&QComboBox::currentIndexChanged),
           this,
-          SLOT(changeBackground(QString)));
+          [this](int index) {
+            if (index >= 0)
+              changeBackground(_backgroundComboBox->itemData(index).toString());
+          });
 }
 
 void

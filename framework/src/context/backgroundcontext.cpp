@@ -1,6 +1,7 @@
 #include "backgroundcontext.h"
 
 #include <QDir>
+#include <QStandardPaths>
 #include <QStringList>
 
 #include "Utils/ImageUtils.hpp" //getReadImageFilterList
@@ -72,6 +73,25 @@ BackgroundContext::addBackground(const QString &background)
   _backgroundList << background;
 }
 
+QString
+BackgroundContext::importedPath()
+{
+  return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) +
+         QStringLiteral("/importedBackgrounds");
+}
+
+void
+BackgroundContext::addImportedBackgrounds()
+{
+  const QDir imported(importedPath());
+  const QStringList files = imported.entryList(
+    getReadImageFilterList(), QDir::Files | QDir::Readable, QDir::Name);
+  for (const QString &file : files) {
+    //an absolute path, cf getFilePath()
+    addBackground(imported.absoluteFilePath(file));
+  }
+}
+
 void
 BackgroundContext::setCurrentBackground(const QString &backgroundName)
 {
@@ -103,5 +123,24 @@ BackgroundContext::clear()
 {
   _backgroundList.clear();
   _currentBackground = QLatin1String("");
+}
+
+BackgroundContext::State
+BackgroundContext::state() const
+{
+  return State{ _path, _backgroundList, _currentBackground };
+}
+
+void
+BackgroundContext::restore(const State &state)
+{
+  _path = state.path;
+  _backgroundList = state.backgrounds;
+  if (state.currentBackground.isEmpty()) {
+    _currentBackground.clear();
+  }
+  else {
+    setCurrentBackground(state.currentBackground);
+  }
 }
 } //namespace Context

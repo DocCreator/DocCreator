@@ -16,6 +16,9 @@ ENDIF()
 IF(TARGET DrawCCsLib)
   add_subdirectory(DrawCCs)
 ENDIF()
+IF(TARGET DocCreatorDegradator)
+  add_subdirectory(tools)
+ENDIF()
 
 #Distortion3DMesh is only built when the 3D distortion is
 IF(TARGET Distortion3DMesh)

@@ -13,9 +13,20 @@
 #include <algorithm>
 #include <cassert>
 #include <cctype>
+#include <cstdlib> //getenv
 #include <exception>
+#include <filesystem>
 #include <iostream>
 #include <random>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX //std::min, std::max
+#endif
+#include <windows.h> //GetModuleFileNameW
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h> //_NSGetExecutablePath
+#endif
 
 #include <opencv2/highgui/highgui.hpp>
 #include <opencv2/imgproc/imgproc.hpp>
@@ -46,10 +57,8 @@ const int charDeg_maxLevel= 10;
 
 
 const bool do_phantom = true;
-const std::string phantom_patternsPath = PHANTOM_PATTERNS_PATH;
 
 const bool do_gradientDomain = true;
-const std::string gradientDomain_stainImagesPath = STAIN_IMAGES_PATH;
 
 const bool do_gaussianNoise = true;
 const float gaussianNoise_average = 0.0f;
@@ -150,17 +159,132 @@ isMeshFile(const std::string &filename)
 }
 
 
+namespace fs = std::filesystem;
+
+//@return the directory of this program, or an empty path
+static
+fs::path
+executableDirectory()
+{
+  std::error_code ec;
+#if defined(_WIN32)
+  wchar_t buffer[32768];
+  const DWORD size = GetModuleFileNameW(nullptr, buffer, 32768);
+  if (size == 0 || size == 32768) {
+    return fs::path();
+  }
+  return fs::path(std::wstring(buffer, size)).parent_path();
+#elif defined(__APPLE__)
+  uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::string buffer(size, '\0');
+  if (_NSGetExecutablePath(&buffer[0], &size) != 0) {
+    return fs::path();
+  }
+  const fs::path exe = fs::canonical(fs::path(buffer.c_str()), ec);
+  return ec ? fs::path() : exe.parent_path();
+#else
+  const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+  return ec ? fs::path() : exe.parent_path();
+#endif
+}
+
+//@return whether @a dir looks like the data directory of DocCreator
+static
+bool
+isDataDirectory(const fs::path &dir)
+{
+  std::error_code ec;
+  return fs::is_directory(dir / "Image", ec);
+}
+
+/*
+  @return the data directory of DocCreator (UTF-8), or an empty string:
+  @a given if not empty, else the directory of the environment variable
+  DOCCREATOR_DATA_DIR, else the one installed with the program
+  (<prefix>/share/DocCreator/data, the program being in <prefix>/bin, or
+  <prefix>/programs on Windows), else the one of the source tree.
+
+  B: the data of the source tree was the only one used: the installed
+  program, run on another machine, found no data, and silently made no
+  phantom characters, stains, holes nor 3D distortion.
+*/
+static
+std::string
+findDataDirectory(const std::string &given)
+{
+  if (! given.empty()) {
+    return given;
+  }
+  const char *env = std::getenv("DOCCREATOR_DATA_DIR");
+  if (env != nullptr && env[0] != '\0') {
+    return env;
+  }
+  const fs::path exeDir = executableDirectory();
+  if (! exeDir.empty()) {
+    const fs::path installed = exeDir.parent_path() / "share" / "DocCreator" / "data";
+    if (isDataDirectory(installed)) {
+      return installed.u8string();
+    }
+  }
+  if (isDataDirectory(fs::u8path(SOURCE_DATA_PATH))) {
+    return SOURCE_DATA_PATH;
+  }
+  return std::string();
+}
+
 int
 main(int argc, char *argv[])
 {
-  if (argc != 3) {
+  std::string dataOption;
+  int firstArg = 1;
+  if (argc >= 2 && std::string(argv[1]) == "--data") {
+    if (argc < 3) {
+      std::cerr << "ERROR: --data needs a directory\n";
+      exit(EXIT_FAILURE);
+    }
+    dataOption = argv[2];
+    firstArg = 3;
+  }
+  if (argc - firstArg != 2) {
     std::cerr << "Usage: " << argv[0]
-              << " inputImageDirectory outputImageDirectory\n";
+              << " [--data dataDirectory] inputImageDirectory outputImageDirectory\n"
+              << "The data directory (patterns, stains, meshes) is, if not given, the one\n"
+              << "of the environment variable DOCCREATOR_DATA_DIR, else the one installed\n"
+              << "with the program, else the one of the source tree.\n";
     exit(EXIT_FAILURE);
   }
 
-  std::string inputImageDirectory = argv[1];
-  std::string outputImageDirectory = argv[2];
+  std::string inputImageDirectory = argv[firstArg];
+  std::string outputImageDirectory = argv[firstArg + 1];
+
+  const std::string dataDirectory = findDataDirectory(dataOption);
+  if (dataDirectory.empty()) {
+    std::cerr << "Warning: no data directory found\n";
+  }
+  else {
+    std::cerr << "data directory: " << dataDirectory << "\n";
+  }
+  const std::string imagesPath = dc::makePath(dataDirectory, "Image");
+  const std::string phantom_patternsPath = dc::makePath(imagesPath, "phantomPatterns");
+  const std::string gradientDomain_stainImagesPath =
+    dc::makePath(dc::makePath(imagesPath, "stainImages"), "images");
+  const std::string holes_patternsPath = dc::makePath(imagesPath, "holePatterns");
+  const std::string meshesPath = dc::makePath(dataDirectory, "Mesh");
+
+  //the degradations that need data, which may be missing: they are not
+  //applied, and it is said
+  const bool phantomOn = do_phantom && ! dc::listImageFiles(phantom_patternsPath).empty();
+  if (do_phantom && ! phantomOn) {
+    std::cerr << "Warning: no phantom character pattern in " << phantom_patternsPath
+              << ": phantom characters disabled\n";
+  }
+  const bool gradientDomainOn =
+    do_gradientDomain && ! dc::listImageFiles(gradientDomain_stainImagesPath).empty();
+  if (do_gradientDomain && ! gradientDomainOn) {
+    std::cerr << "Warning: no stain image in " << gradientDomain_stainImagesPath
+              << ": stains disabled\n";
+  }
 
   const std::vector<std::string> imageList = dc::listDirectory(inputImageDirectory);
 
@@ -171,12 +295,18 @@ main(int argc, char *argv[])
   std::string hole_patterns_dirs[3];
   std::vector<std::string> hole_patterns[3];
   if (do_holes) {
-    hole_patterns_dirs[0] = dc::makePath(HOLES_PATTERNS_PATH, "centerHoles");
-    hole_patterns_dirs[1] = dc::makePath(HOLES_PATTERNS_PATH, "borderHoles");
-    hole_patterns_dirs[2] = dc::makePath(HOLES_PATTERNS_PATH, "cornerHoles");
+    hole_patterns_dirs[0] = dc::makePath(holes_patternsPath, "centerHoles");
+    hole_patterns_dirs[1] = dc::makePath(holes_patternsPath, "borderHoles");
+    hole_patterns_dirs[2] = dc::makePath(holes_patternsPath, "cornerHoles");
     hole_patterns[0] = dc::listImageFiles(hole_patterns_dirs[0]);
     hole_patterns[1] = dc::listImageFiles(hole_patterns_dirs[1]);
     hole_patterns[2] = dc::listImageFiles(hole_patterns_dirs[2]);
+  }
+  const bool holesOn = do_holes &&
+    ! (hole_patterns[0].empty() && hole_patterns[1].empty() && hole_patterns[2].empty());
+  if (do_holes && ! holesOn) {
+    std::cerr << "Warning: no hole pattern in " << holes_patternsPath
+              << ": holes disabled\n";
   }
 
   /*
@@ -186,10 +316,14 @@ main(int argc, char *argv[])
   */
   std::vector<std::string> meshList;
   if (do_3D) {
-    for (const std::string &name : dc::listDirectory(MESHES_PATH)) {
+    for (const std::string &name : dc::listDirectory(meshesPath)) {
       if (isMeshFile(name)) {
 	meshList.push_back(name);
       }
+    }
+    if (meshList.empty()) {
+      std::cerr << "Warning: no mesh in " << meshesPath
+                << ": 3D distortion disabled\n";
     }
   }
 
@@ -243,7 +377,7 @@ main(int argc, char *argv[])
     }
 
     
-    if (do_phantom) {
+    if (phantomOn) {
       const float occurenceProbability = random_in_range(0.0f, 1.0f);
       const cv::Mat imgPhant = dc::PhantomCharacter::phantomCharacter(currImg, occurenceProbability, phantom_patternsPath);
       if (cumulate) {
@@ -256,7 +390,7 @@ main(int argc, char *argv[])
     }
 
     
-    if (do_gradientDomain) {
+    if (gradientDomainOn) {
       const dc::GradientDomainDegradation::InsertType insertType = dc::GradientDomainDegradation::InsertType::INSERT_AS_GRAY_IF_GRAY;
       const bool doRotations = true;
       size_t numStains = (size_t)random_in_range(10, 20);
@@ -337,7 +471,7 @@ main(int argc, char *argv[])
     }
 
     
-    if (do_holes) {
+    if (holesOn) {
       const int numHoles = random_in_range(hole_minNumHoles, hole_maxNumHoles);
       cv::Mat imgHole = currImg;
       for (int j=0; j<numHoles; ++j) {
@@ -423,7 +557,7 @@ main(int argc, char *argv[])
     if (do_3D && ! meshList.empty()) {
 
       const int meshIndex = random_in_range(0, static_cast<int>(meshList.size())-1);
-      const std::string meshFilename = dc::makePath(MESHES_PATH, meshList[meshIndex]);
+      const std::string meshFilename = dc::makePath(meshesPath, meshList[meshIndex]);
       const bool random = true;
 
       const cv::Mat img3D = dc::Distortion3D::degrade3D(currImg, meshFilename, random);

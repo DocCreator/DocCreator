@@ -100,27 +100,43 @@ restoreFonts(const QString &prevCurrFontName,
   }
 }
 
+/*
+  B: the folder of the backgrounds was not saved, and the assistant changes
+  it (cf updateListBackground()): the main window then looked for its
+  backgrounds in the folder chosen in the assistant. The backgrounds were
+  added to the ones of the assistant, which were not removed. The whole
+  context is saved and put back.
+*/
 static void
-saveBackgrounds(QString &prevCurrBackgroundName,
-                QList<QString> &prevBackgrounds)
+saveBackgrounds(Context::BackgroundContext::State &prevState)
 {
-  prevCurrBackgroundName =
-    Context::BackgroundContext::instance()->getCurrentBackground();
-  prevBackgrounds = Context::BackgroundContext::instance()->getBackgrounds();
+  prevState = Context::BackgroundContext::instance()->state();
   Context::BackgroundContext::instance()->clear();
 }
 
+/*
+  Adds the backgrounds imported by the user (cf
+  DocCreator::importBackground()) when @a pathBack is the folder of the
+  backgrounds of the main window.
+
+  B: they were copied into that folder, and the assistant listed them. They
+  are now in the data folder of the user, which the assistant did not list.
+*/
 static void
-restoreBackgrounds(const QString &prevCurrBackgroundName,
-                   const QList<QString> &prevBackgrounds)
+addImportedBackgrounds(const QString &pathBack)
 {
-  for (const QString &b : prevBackgrounds) {
-    Context::BackgroundContext::instance()->addBackground(b);
+  const QDir mainFolder(Core::ConfigurationManager::get(
+                          AppConfigMainGroup, AppConfigBackgdFolderKey)
+                          .toString());
+  if (QDir(pathBack) == mainFolder) {
+    Context::BackgroundContext::instance()->addImportedBackgrounds();
   }
-  if (!prevCurrBackgroundName.isEmpty()) {
-    Context::BackgroundContext::instance()->setCurrentBackground(
-      prevCurrBackgroundName);
-  }
+}
+
+static void
+restoreBackgrounds(const Context::BackgroundContext::State &prevState)
+{
+  Context::BackgroundContext::instance()->restore(prevState);
 }
 
 Assistant::Assistant(DocumentController *doc, QWidget *parent)
@@ -194,7 +210,7 @@ Assistant::Assistant(DocumentController *doc, QWidget *parent)
                              .absolutePath();
   updateListFont(fontPath);
 
-  saveBackgrounds(_originalCurrentBackgroundName, _originalBackgrounds);
+  saveBackgrounds(_originalBackgrounds);
 
   const QString backgroundPath =
     QDir(Core::ConfigurationManager::get(AppConfigMainGroup,
@@ -815,7 +831,7 @@ Assistant::~Assistant()
   delete ui;
 
   restoreFonts(_originalCurrentFont, _originalFonts);
-  restoreBackgrounds(_originalCurrentBackgroundName, _originalBackgrounds);
+  restoreBackgrounds(_originalBackgrounds);
 }
 
 /*
@@ -1445,6 +1461,7 @@ Assistant::updateListBackground(const QString &pathBack)
   const QString &backgroundPath = pathBack;
   Context::BackgroundContext::instance()->clear();
   Context::BackgroundContext::instance()->initialize(backgroundPath);
+  addImportedBackgrounds(backgroundPath);
   //B:TODO:DESIGN: why do we modify global BackgroundContext ?
   //If this function is called just to populate view (?),
 
@@ -1522,6 +1539,7 @@ Assistant::updateListBackgroundForms(const QString &pathBack)
   const QString &backgroundPath = pathBack;
   Context::BackgroundContext::instance()->clear();
   Context::BackgroundContext::instance()->initialize(backgroundPath);
+  addImportedBackgrounds(backgroundPath);
   //B:TODO:DESIGN: why do we modify global BackgroundContext ?
   //If this function is called just to populate view (?),
 

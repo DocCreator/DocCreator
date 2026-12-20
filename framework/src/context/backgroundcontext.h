@@ -32,7 +32,24 @@ public:
   BackgroundList getBackgrounds() const;
   void addBackground(const QString &background);
 
+  //the folder of the backgrounds imported by the user (cf
+  // DocCreator::importBackground()), in the data folder of the user
+  static QString importedPath();
+  //adds the backgrounds of importedPath(), with their absolute paths
+  void addImportedBackgrounds();
+
   void clear();
+
+  //all of the context: its folder, its backgrounds and the current one
+  struct State
+  {
+    QString path;
+    BackgroundList backgrounds;
+    QString currentBackground;
+  };
+  State state() const;
+  //puts @a state back, as it was: the backgrounds added since are removed
+  void restore(const State &state);
 
 private:
   void setPath(const QString &path);

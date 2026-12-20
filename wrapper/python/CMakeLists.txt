@@ -61,12 +61,18 @@ ENDIF()
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/setup.py.in ${CMAKE_CURRENT_BINARY_DIR}/setup.py.in)
 #B: the package did not depend on NumPy, which its module imports: it was
 # installed without it, and failed on import. A module built with NumPy 1
-# does not import with NumPy 2; one built with NumPy 2 imports with NumPy
-# 1.19 and later (the API that NumPy 2 targets by default).
+# does not import with NumPy 2; one built with NumPy 2 imports with the
+# versions of NumPy whose API it targets.
+#B: that API is not always 1.19, as was assumed: it is the default of the
+# NumPy the module is built with (1.19 for NumPy 2.0, 1.25 for NumPy 2.5).
+# The released NumPy never targets one older than the oldest NumPy of the
+# same Python version, but nothing made numpy>=1.19 true: the module
+# targets the API of NumPy 1.19, explicitly.
 if(Python_NumPy_VERSION VERSION_LESS 2)
   string(REGEX MATCH "^[0-9]+\\.[0-9]+" _numpy_major_minor "${Python_NumPy_VERSION}")
   set(DOCCREATOR_NUMPY_REQUIREMENT "numpy>=${_numpy_major_minor},<2")
 else()
+  target_compile_definitions(DocCreatorPy PRIVATE NPY_TARGET_VERSION=NPY_1_19_API_VERSION)
   set(DOCCREATOR_NUMPY_REQUIREMENT "numpy>=1.19")
 endif()
 message(STATUS "NumPy ${Python_NumPy_VERSION}: the package requires ${DOCCREATOR_NUMPY_REQUIREMENT}")

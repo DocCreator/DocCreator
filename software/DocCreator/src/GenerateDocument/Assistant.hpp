@@ -11,6 +11,7 @@
 #include <QWizardPage>
 
 #include "context.h"
+#include "context/backgroundcontext.h" //State
 #include "Degradations/BlurFilter.hpp"               //Method, Area, Function
 #include "Degradations/ElasticDeformation.hpp"       //BorderReplication, Interpolation
 #include "Degradations/GradientDomainDegradation.hpp" //InsertType
@@ -803,8 +804,7 @@ private:
 
   QString _originalCurrentFont;
   QList<Models::Font *> _originalFonts;
-  QString _originalCurrentBackgroundName;
-  QList<QString> _originalBackgrounds;
+  Context::BackgroundContext::State _originalBackgrounds;
 
   QStringListModel _textListModel;
   QStringListModel _fontListModel;
