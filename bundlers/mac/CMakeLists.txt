@@ -9,11 +9,11 @@ IF(APPLE)
       HINTS "${_qt_bin_path}"
       DOC "Path to the macdeployqt utility."
       )
-  if (NOT "${QT_MACDEPLOYQT_EXECUTABLE}" STREQUAL "QT_MACDEPLOYQT_EXECUTABLE-NOTFOUND")
-    set(QT_BIN_PATH "${_qt_bin_path}" CACHE INTERNAL
-	"Path to qmake, windeployqt, and other Qt utilities."
-	)
-  endif()	
+  #B: the script was made without it, and stopped half-way; its
+  # QT_BIN_PATH, and the Qt5-only fallback, were unused
+  IF(NOT QT_MACDEPLOYQT_EXECUTABLE)
+    MESSAGE(WARNING "macdeployqt not found: mac_bundle.sh cannot make the application bundle. Set QT_MACDEPLOYQT_EXECUTABLE.")
+  ENDIF()
 
   #B: the script was also copied into the source tree, which fails when it
   # is read-only: it is made in the build tree only, executable.

@@ -1,75 +1,88 @@
 #!/bin/sh
+#
+# Makes the application bundle DocCreator-<version>.app, from what
+# "make install" installed, in <dstdir>/application, and the disk image
+# <dstdir>/DocCreator-<version>.dmg with it.
+# usage:
+#    mac_bundle.sh [<dstdir>]
+# <dstdir> is <install prefix>/Bundle by default.
+
 #B: without -e, a failed step went unnoticed, and the continuous integration
 # could pass without a dmg; -u catches a variable misspelt (DEST_DIR).
 set -eu
 
 APP_NAME=DocCreator
-APP_VERSION=@DocCreatorVersion@
-APP_ICON=@CMAKE_SOURCE_DIR@/software/DocCreator/adoc.icns
-APP_LICENSE=@CMAKE_SOURCE_DIR@/software/DocCreator/license.txt
-APP_INFO=@CMAKE_BINARY_DIR@/bundlers/mac/Info.plist
-MAKE_DMG_SCRIPT=@CMAKE_SOURCE_DIR@/bundlers/mac/make_dmg.sh
+APP_VERSION="@DocCreatorVersion@"
+APP_ICON="@CMAKE_SOURCE_DIR@/software/DocCreator/adoc.icns"
+APP_LICENSE="@CMAKE_SOURCE_DIR@/software/DocCreator/license.txt"
+APP_INFO="@CMAKE_BINARY_DIR@/bundlers/mac/Info.plist"
+MAKE_DMG_SCRIPT="@CMAKE_SOURCE_DIR@/bundlers/mac/make_dmg.sh"
+MACDEPLOYQT="@QT_MACDEPLOYQT_EXECUTABLE@"
 
-INSTALL_PREFIX_DIR=@CMAKE_INSTALL_PREFIX@
+INSTALL_PREFIX_DIR="@CMAKE_INSTALL_PREFIX@"
 
+#B: the paths were not quoted, and a space in one of them broke the script
 DST_DIR=${1:-}
 if [ "${DST_DIR}" = "" ] ; then
-    DST_DIR=@CMAKE_INSTALL_PREFIX@/Bundle
+    DST_DIR="${INSTALL_PREFIX_DIR}/Bundle"
 fi
 
-QT_BINARY_DIR=@QT_BIN_PATH@
-if [ "${QT_BINARY_DIR}" = "" ]
-then
-    QT_BINARY_DIR=@_qt5Gui_install_prefix@/bin
-fi
-
-if [ ! -d ${INSTALL_PREFIX_DIR} ] ; then
-    echo "ERROR: the specified installation prefix directory does not exist: ${INSTALL_PREFIX_DIR}"
+if [ ! -x "${INSTALL_PREFIX_DIR}/bin/${APP_NAME}" ] ; then
+    echo "ERROR: ${APP_NAME} is not installed in ${INSTALL_PREFIX_DIR}: run \"make install\" first"
     exit 1
 fi
 
-mkdir -p ${DST_DIR}
-if [ ! -d ${DST_DIR} ] ; then
-    echo "ERROR: the destination directory does not exist: ${DST_DIR}"
+#B: a macdeployqt not found gave only "not found", after the application
+# was half made
+if [ ! -x "${MACDEPLOYQT}" ] ; then
+    echo "ERROR: macdeployqt was not found (${MACDEPLOYQT}): set QT_MACDEPLOYQT_EXECUTABLE, and configure again"
     exit 1
 fi
-rm -rf "${DST_DIR}/application" 2>/dev/null
-rm -f "${DST_DIR}/${APP_NAME}-${APP_VERSION}.dmg" 2>/dev/null
 
-mkdir -p "${DST_DIR}/application/DocCreator.app/Contents/MacOS"
-mkdir -p "${DST_DIR}/application/DocCreator.app/Contents/Resources"
-mkdir -p "${DST_DIR}/application/DocCreator.app/Contents/Frameworks" 
-cp ${APP_ICON} "${DST_DIR}/application/DocCreator.app/Contents/Resources/DocCreator.icns" 
+mkdir -p "${DST_DIR}"
+#absolute: make_dmg.sh runs in it
+DST_DIR=$(cd "${DST_DIR}" && pwd)
 
-#the libraries installed with DocCreator, if any (macdeployqt adds the others)
-for lib in "${INSTALL_PREFIX_DIR}"/lib/*.dylib "${INSTALL_PREFIX_DIR}"/lib/*.framework ; do
-    [ -e "${lib}" ] || continue
-    cp -R "${lib}" "${DST_DIR}/application/DocCreator.app/Contents/Frameworks/"
-done
+APP_DIR="${DST_DIR}/application"
+APP_CONTENTS="${APP_DIR}/${APP_NAME}.app/Contents"
+#B: the dmg removed here was in DST_DIR, but make_dmg.sh wrote it in the
+# current directory: a stale dmg stayed in one of them. It is in DST_DIR.
+DMG="${DST_DIR}/${APP_NAME}-${APP_VERSION}.dmg"
+rm -rf "${APP_DIR}"
+rm -f "${DMG}"
 
-cp ${APP_LICENSE} "${DST_DIR}/application/"
+mkdir -p "${APP_CONTENTS}/MacOS"
+mkdir -p "${APP_CONTENTS}/Resources"
+mkdir -p "${APP_CONTENTS}/Frameworks"
+cp "${APP_ICON}" "${APP_CONTENTS}/Resources/DocCreator.icns"
+
+#B: every library of <install prefix>/lib was copied in the application:
+# with /usr/local, all of Homebrew's. DocCreator installs none (its
+# libraries are static), and macdeployqt copies those it depends on.
+
+cp "${APP_LICENSE}" "${APP_DIR}/"
 
 #tessdata is installed when tesseract is built from sources
 if [ -d "${INSTALL_PREFIX_DIR}/share/DocCreator/tessdata" ] ; then
-    cp -r "${INSTALL_PREFIX_DIR}/share/DocCreator/tessdata" "${DST_DIR}/application/DocCreator.app/Contents/Resources/"
+    cp -R "${INSTALL_PREFIX_DIR}/share/DocCreator/tessdata" "${APP_CONTENTS}/Resources/"
 fi
-cp -r ${INSTALL_PREFIX_DIR}/share/DocCreator/data "${DST_DIR}/application/DocCreator.app/Contents/Resources/"
+cp -R "${INSTALL_PREFIX_DIR}/share/DocCreator/data" "${APP_CONTENTS}/Resources/"
 
-cp ${INSTALL_PREFIX_DIR}/bin/DocCreator "${DST_DIR}/application/DocCreator.app/Contents/MacOS/"
+cp "${INSTALL_PREFIX_DIR}/bin/${APP_NAME}" "${APP_CONTENTS}/MacOS/"
 
-cp ${APP_INFO} "${DST_DIR}/application/DocCreator.app/Contents/"
+cp "${APP_INFO}" "${APP_CONTENTS}/"
 
 
 #macdeployqt copies the libraries the application depends on, Qt, OpenCV
 #and theirs, wherever they are and whatever their install names
-@QT_MACDEPLOYQT_EXECUTABLE@ "${DST_DIR}/application/DocCreator.app"
+"${MACDEPLOYQT}" "${APP_DIR}/${APP_NAME}.app"
 
 #macdeployqt only reports the libraries it cannot deploy, and the dmg of a
 #broken application would still be made: check that the application
 #depends only on the system and on itself (@rpath is Contents/Frameworks)
-APP_CONTENTS="${DST_DIR}/application/DocCreator.app/Contents"
+#B: the install names were cut at the first space
 missingLibs=$(find "${APP_CONTENTS}" -type f \( -perm -u+x -o -name "*.dylib" \) -exec otool -L {} + 2>/dev/null \
-    | grep -E '^[[:space:]]' | awk '{print $1}' | sort -u \
+    | grep -E '^[[:space:]]' | sed -e 's/^[[:space:]]*//' -e 's/ (compatibility version .*)$//' | sort -u \
     | while read -r dep ; do
 	case "${dep}" in
 	    (/System/*|/usr/lib/*) ;;
@@ -85,9 +98,13 @@ if [ -n "${missingLibs}" ] ; then
     exit 11
 fi
 
-mv "${DST_DIR}/application/DocCreator.app" "${DST_DIR}/application/${APP_NAME}-${APP_VERSION}.app"   #B ???
+#the name make_dmg.sh lays out in the window of the dmg
+mv "${APP_DIR}/${APP_NAME}.app" "${APP_DIR}/${APP_NAME}-${APP_VERSION}.app"
 
-echo "${MAKE_DMG_SCRIPT} ${APP_NAME} ${APP_VERSION} ${DST_DIR}/application"
+(cd "${DST_DIR}" && sh "${MAKE_DMG_SCRIPT}" "${APP_NAME}" "${APP_VERSION}" "${APP_DIR}")
 
-${MAKE_DMG_SCRIPT} ${APP_NAME} ${APP_VERSION} ${DST_DIR}/application
-
+if [ ! -f "${DMG}" ] ; then
+    echo "ERROR: ${DMG} was not made"
+    exit 1
+fi
+echo "${DMG}"

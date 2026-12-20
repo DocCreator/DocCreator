@@ -3,13 +3,16 @@ INCLUDE(DownloadVerified)
 
 #Download eigen library if not done already
 SET(EIGEN_VERSION "5.0.0")
-#SHA256 of eigen-${EIGEN_VERSION}.tar.gz: change it when the version changes
-SET(EIGEN_SHA256 "315c881e19e17542a7d428c5aa37d113c89b9500d350c433797b730cd449c056")
-FETCH_ARCHIVE_VERIFIED("https://gitlab.com/libeigen/eigen/-/archive/${EIGEN_VERSION}/eigen-${EIGEN_VERSION}.tar.gz"
-                       ${EIGEN_SHA256}
-                       "eigen ${EIGEN_VERSION}"
-                       "eigen-${EIGEN_VERSION}"
-                       EIGEN_SRC_DIR)
+#SHA256 of the content of eigen-${EIGEN_VERSION}.tar.gz (cf CONTENT_SHA256()
+#in DownloadVerified.cmake), the same as that of a checkout of the tag
+#(commit 549bf8c75b6aae071cde2f28aa48f16ee3ae60b0): change it when the
+#version changes. GitLab makes the archive on demand: its bytes can change.
+SET(EIGEN_CONTENT_SHA256 "816413e784ba76a4f927af1f909444edcff184dd933710db68a3235dbc11a3e9")
+FETCH_ARCHIVE_CONTENT_VERIFIED("https://gitlab.com/libeigen/eigen/-/archive/${EIGEN_VERSION}/eigen-${EIGEN_VERSION}.tar.gz"
+                               ${EIGEN_CONTENT_SHA256}
+                               "eigen ${EIGEN_VERSION}"
+                               "eigen-${EIGEN_VERSION}"
+                               EIGEN_SRC_DIR)
 
 SET(EIGEN_INCLUDE_DIR ${EIGEN_SRC_DIR})
 

@@ -1792,9 +1792,9 @@ DocCreator::synthetiseImage()
 
         OCRDialog ocrDialog(this);
 
-        const QString tessdataParentDir = ocrSettings.tessdataParentDir();
+        const QString tessdataDir = ocrSettings.tessdataDir();
         const QString lang = ocrSettings.language();
-        ocrDialog.setParameters(tessdataParentDir, lang);
+        ocrDialog.setParameters(tessdataDir, lang);
 
         QGuiApplication::setOverrideCursor(Qt::BusyCursor);
 
@@ -1806,7 +1806,7 @@ DocCreator::synthetiseImage()
         if (!ocrReady) {
           QMessageBox::critical(this, tr("OCR"),
                                 tr("Tesseract could not be initialized for the language %1 with the data of %2.")
-                                  .arg(lang, tessdataParentDir));
+                                  .arg(lang, tessdataDir));
         }
         //B: with no symbol found, an empty dialog was shown, whose controls
         // worked on an empty current letter
@@ -1963,10 +1963,9 @@ DocCreator::fontExtraction()
 
       OCRDialog ocrDialog(this);
 
-      const QString tessdataParentDir = ocrSettings.tessdataParentDir();
+      const QString tessdataDir = ocrSettings.tessdataDir();
       const QString lang = ocrSettings.language();
-      //std::cerr<<"tessdataParentDir="<<tessdataParentDir.toStdString()<<"\n";
-      ocrDialog.setParameters(tessdataParentDir, lang);
+      ocrDialog.setParameters(tessdataDir, lang);
 
       QGuiApplication::setOverrideCursor(Qt::BusyCursor);
 
@@ -1977,7 +1976,7 @@ DocCreator::fontExtraction()
       if (!ocrReady) { //B: cf above
         QMessageBox::critical(this, tr("OCR"),
                               tr("Tesseract could not be initialized for the language %1 with the data of %2.")
-                                .arg(lang, tessdataParentDir));
+                                .arg(lang, tessdataDir));
       }
       else if (!ocrDialog.hasSymbols()) { //B: cf above
         QMessageBox::warning(this, tr("OCR"),

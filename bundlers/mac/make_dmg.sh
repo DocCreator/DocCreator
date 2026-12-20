@@ -49,7 +49,10 @@ if [ -z "${CI:-}" ] ; then
 #B: the window ended with "eject", after which chmod, then hdiutil detach,
 # failed on the volume ejected, and "set -e" stopped the script: it is
 # closed, and the volume detached below
-echo '
+#B: a Finder that could not be driven (no permission to control it, no
+# session, a sandbox) stopped the script, and no dmg was made: the layout
+# is only cosmetic, a warning is enough
+if ! echo '
    tell application "Finder"
      tell disk "'${volume}'"
            open
@@ -68,11 +71,14 @@ echo '
            close
      end tell
    end tell
-' | osascript
+' | osascript ; then
+    echo "WARNING: Finder could not lay out the window of the dmg (allow your terminal to control Finder, in System Settings > Privacy & Security > Automation): the dmg is made without it"
+fi
 fi
 chmod -Rf go-w "${mount_point}"
 sync
 sync
-hdiutil detach "${device}"
+#a Finder window left open on it makes it busy
+hdiutil detach "${device}" || hdiutil detach "${device}" -force
 device=""
 hdiutil convert "${TEMP_DMG}" -ov -format UDZO -imagekey zlib-level=9 -o "${DMG}"

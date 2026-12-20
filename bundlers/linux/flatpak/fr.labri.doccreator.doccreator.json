@@ -67,11 +67,11 @@
                   "skip": [".git", "build", "BUILD_PYTHON", "BUILD_PYTHON_OSMESA", "WHEELS", "WHEELS_OSMESA",
                            "bundlers/linux/flatpak/.flatpak-builder", "bundlers/linux/flatpak/doccreator_flatpak",
                            "bundlers/linux/flatpak/repo"] },
-                { "type": "file",
-                  "url": "https://gitlab.com/libeigen/eigen/-/archive/5.0.0/eigen-5.0.0.tar.gz",
-                  "sha256": "315c881e19e17542a7d428c5aa37d113c89b9500d350c433797b730cd449c056",
-                  "dest": "_flatpak_build/thirdparty",
-                  "dest-filename": "eigen-5.0.0-eigen-5.0.0.tar.gz" }
+                { "type": "git",
+                  "url": "https://gitlab.com/libeigen/eigen.git",
+                  "tag": "5.0.0",
+                  "commit": "549bf8c75b6aae071cde2f28aa48f16ee3ae60b0",
+                  "dest": "_flatpak_build/thirdparty/eigen-5.0.0" }
             ]
         }
     ]

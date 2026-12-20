@@ -70,10 +70,10 @@ OCRDialog::~OCRDialog()
 }
 
 void
-OCRDialog::setParameters(const QString &tessdataParentDir,
+OCRDialog::setParameters(const QString &tessdataDir,
                          const QString &language)
 {
-  m_tessdataParentDir = tessdataParentDir;
+  m_tessdataDir = tessdataDir;
   m_language = language;
 }
 
@@ -349,30 +349,29 @@ OCRDialog::process()
 
   //B: "tessdata" was appended to the member, so a second call to
   // process() asked for ".../tessdatatessdata".
-  QString tessdataDir = m_tessdataParentDir;
+  //B: "tessdata" was appended to a parent directory, and the directory
+  // TESSDATA_PREFIX gives tesseract 4 and 5, the tessdata directory
+  // itself, gave no language. The member is the tessdata directory, which
+  // tesseract 4 and 5 take; tesseract 3 takes its parent, and appends
+  // "tessdata/".
 #if TESSERACT_VERSION >= 262144
-  //On Ubuntu 18.04 LTS with tesseract 4.0 (version=262144)
-  //On Ubuntu 19.10 with tesseract 4.1 (version=262400)
-  // it seems that tesseract needs "tessdata" in path to find languages
-  // and thus to initialize correctly.
-  //On Ubuntu 19.04 with tesseract 4.0 (version=262144) [same than 18.04]
-  // it is not needed but does not hurt...
-  tessdataDir += "tessdata";
+  const QString tessdataDir = m_tessdataDir;
+#else
+  const QString tessdataDir = QFileInfo(m_tessdataDir).absolutePath() + '/';
 #endif
 
   //B: toLatin1(): a path with characters out of Latin-1 (a user name on
   // Windows) was mangled, and tesseract did not find its data
-  const QByteArray tessdataParentDirBA = tessdataDir.toLocal8Bit();
-  const char *tessdataParentDir = tessdataParentDirBA.constData();
-  //B:Warning: tessdataParentDir must end with "/"
+  const QByteArray datapathBA = tessdataDir.toLocal8Bit();
+  const char *datapath = datapathBA.constData();
   const QByteArray languageBA = m_language.toLatin1();
   const char *language = languageBA.constData();
 
-  std::cerr << "ocr tessdataParentDir=" << tessdataParentDir << "\n";
+  std::cerr << "ocr datapath=" << datapath << "\n";
   std::cerr << "ocr language=" << language << "\n";
 
   const int tessInitFailed =
-    tess.Init(tessdataParentDir, language, tesseract::OEM_DEFAULT);
+    tess.Init(datapath, language, tesseract::OEM_DEFAULT);
 
   if (tessInitFailed == 0) {
 

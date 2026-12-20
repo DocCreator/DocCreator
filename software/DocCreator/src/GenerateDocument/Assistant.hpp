@@ -489,6 +489,7 @@ protected slots:
   
   //Distortion3D slots
   void Dist3D_EnableDist3DOption();
+  void Dist3D_dist3DChecked();
   void Dist3D_chooseMeshesDirectory();
   void Dist3D_changeUseBackground();
   void Dist3D_chooseBackgroundsDirectory();
@@ -555,6 +556,7 @@ protected:
   void ElasticDeformation_updateTirageAndTotal();
   
   void Dist3D_loadListMeshes();
+  void Dist3D_warnIfNoMeshes();
   void Dist3D_loadMeshBackgrounds();
   void Dist3D_updateTirageAndTotal();
 

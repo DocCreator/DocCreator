@@ -25,7 +25,8 @@ public:
   explicit OCRDialog(QWidget *parent = 0);
   ~OCRDialog();
 
-  void setParameters(const QString &tessdataParentDir, const QString &language);
+  //@a tessdataDir: the directory of the .traineddata files
+  void setParameters(const QString &tessdataDir, const QString &language);
 
   //return false when tesseract could not be initialized
   bool init(const QImage &ori, const QImage &bin);
@@ -125,7 +126,7 @@ protected:
 private:
   Ui::OCRDialog *ui;
 
-  QString m_tessdataParentDir;
+  QString m_tessdataDir;
   QString m_language;
 
   QTableView *m_table;

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cassert>
 #include <ctime>
+#include <initializer_list>
 #include <iostream>
 #include <random>
 
@@ -308,6 +309,15 @@ Assistant::Assistant(DocumentController *doc, QWidget *parent)
 
   QObject::connect(
     ui->CheckGT, SIGNAL(stateChanged(int)), this, SLOT(GTChecked()));
+  //B: the folder of ground truth files of the input images was asked for,
+  // and never used: nothing was read from it, nor written with the
+  // degraded images. Hidden until it is.
+  for (QWidget *w : std::initializer_list<QWidget *>{ ui->CheckGT,
+                                                       ui->FolderGTTextSemi,
+                                                       ui->gtFilePath,
+                                                       ui->btnChooseGTDir }) {
+    w->hide();
+  }
 
   //QObject::connect(this, SIGNAL(generationReady()), this, SLOT(generateTxtImages()));
 
@@ -793,7 +803,7 @@ Assistant::Assistant(DocumentController *doc, QWidget *parent)
   QObject::connect(ui->CheckDist3D,
                    SIGNAL(stateChanged(int)),
                    this,
-                   SLOT(Dist3D_EnableDist3DOption()));
+                   SLOT(Dist3D_dist3DChecked()));
   QObject::connect(ui->Dist3D_btnMeshesFolder,
                    SIGNAL(clicked()),
                    this,
@@ -5604,6 +5614,15 @@ Assistant::Dist3D_EnableDist3DOption()
 }
 
 void
+Assistant::Dist3D_dist3DChecked()
+{
+  Dist3D_EnableDist3DOption();
+  if (ui->CheckDist3D->isChecked()) {
+    Dist3D_warnIfNoMeshes();
+  }
+}
+
+void
 Assistant::Dist3D_tirageDist3DChanged(int /*value*/)
 {
   const int nbDegs = _Dist3D_meshesList.size();
@@ -5648,6 +5667,7 @@ Assistant::Dist3D_chooseMeshesDirectory()
   _Dist3D_meshDirectory = path;
 
   Dist3D_loadListMeshes();
+  Dist3D_warnIfNoMeshes();
 }
 
 void
@@ -5679,8 +5699,19 @@ Assistant::Dist3D_loadListMeshes()
 
   const QString str = QString::number(sz * _inputImageList.size());
   ui->TotalDist3D->setText(str);
+}
 
-  if (sz == 0) {
+/*
+  B: the box was shown by Dist3D_loadListMeshes(), which the constructor
+  calls: every wizard opened without the meshes folder (a configuration
+  without it, the program run from elsewhere) started with an error box,
+  even if the 3D distortion was never used. It is shown when the user asks
+  for the 3D distortion, or chooses a folder.
+*/
+void
+Assistant::Dist3D_warnIfNoMeshes()
+{
+  if (_Dist3D_meshesList.isEmpty()) {
     QMessageBox::critical(this,
                           QStringLiteral("No meshes in folder"),
                           QStringLiteral("Select a folder with meshes"));

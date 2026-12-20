@@ -13,13 +13,22 @@ class OCRSettingsDialog : public QDialog
 
 public:
   /*
-    Specified directory @a tessdataParentDir will be used only of TESSDATA_PREFIX environment variable is not set.
+    The directory of the TESSDATA_PREFIX environment variable is used if it
+    has languages, @a tessdataParentDir otherwise. Each can be the tessdata
+    directory, as tesseract 4 and 5 take it, or its parent.
    */
   OCRSettingsDialog(QWidget *parent = nullptr,
                     const QString &tessdataParentDir = QString());
 
-  QString tessdataParentDir() const;
+  //@return the directory of the .traineddata files, empty if none was found
+  QString tessdataDir() const;
   QString language() const;
+
+  /*
+    @return the directory of the .traineddata files: @a dir, or its
+    "tessdata" subdirectory; empty if neither has any.
+  */
+  static QString findTessdataDir(const QString &dir);
 
 protected slots:
 
@@ -35,7 +44,7 @@ protected:
   QLineEdit *m_dirLE;
   QComboBox *m_langCB;
   QPushButton *m_okButton;
-  QString m_tessdataParentDir2;
+  QString m_tessdataDir;
 };
 
 #endif /* !  OCRSETTINGSDIALOG_HPP */

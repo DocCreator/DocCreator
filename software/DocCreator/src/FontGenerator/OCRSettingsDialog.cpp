@@ -13,21 +13,46 @@
 OCRSettingsDialog::OCRSettingsDialog(QWidget *parent,
                                      const QString &tessdataParentDir)
   : QDialog(parent)
-  , m_tessdataParentDir2(tessdataParentDir)
 {
   buildGUI();
 
-  getEnv();
-  if (m_dirLE->text().isEmpty()) {
+  //B: TESSDATA_PREFIX, when set, was used even when it gave no language
+  // (the tessdata directory itself, as tesseract 4 and 5 take it, gave
+  // none), instead of the directory of the configuration
+  const QString envDir = qEnvironmentVariable("TESSDATA_PREFIX");
+  if (!findTessdataDir(envDir).isEmpty() || tessdataParentDir.isEmpty()) {
+    m_dirLE->setText(envDir);
+  }
+  else {
     m_dirLE->setText(tessdataParentDir);
   }
+  //B: an empty directory does not change the text, and OK was left
+  // enabled, with no language
+  updateLanguages();
+}
+
+QString
+OCRSettingsDialog::findTessdataDir(const QString &dir)
+{
+  if (dir.isEmpty()) {
+    return QString();
+  }
+  for (const QString &d : { dir, dir + QStringLiteral("/tessdata") }) {
+    const QDir qd(d);
+    if (!qd.entryList({ QStringLiteral("*.traineddata") },
+                      QDir::Files | QDir::Readable)
+           .isEmpty()) {
+      return qd.absolutePath();
+    }
+  }
+  return QString();
 }
 
 void
 OCRSettingsDialog::buildGUI()
 {
-  auto dirL = new QLabel(tr("tessdata parent directory"), this);
-  dirL->setToolTip(tr("Parent directory of your \"tessdata\" directory."));
+  auto dirL = new QLabel(tr("tessdata directory"), this);
+  dirL->setToolTip(tr("Your \"tessdata\" directory, or its parent directory."));
   m_dirLE = new QLineEdit(this);
   m_dirLE->setReadOnly(true);
   connect(m_dirLE,
@@ -36,7 +61,7 @@ OCRSettingsDialog::buildGUI()
           SLOT(updateLanguages()));
 
   auto openDirB = new QPushButton(tr("..."), this);
-  openDirB->setToolTip(tr("Search for parent directory of tessdata directory"));
+  openDirB->setToolTip(tr("Search for the tessdata directory, or its parent directory"));
   auto getEnvB = new QPushButton(tr("Get env."), this);
   getEnvB->setToolTip(tr("Set directory to TESSDATA_PREFIX environment variable"));
 
@@ -73,15 +98,9 @@ OCRSettingsDialog::buildGUI()
 }
 
 QString
-OCRSettingsDialog::tessdataParentDir() const
+OCRSettingsDialog::tessdataDir() const
 {
-  assert(m_dirLE);
-  //B:Warning: tessdataParentDir must end with "/"
-  QString path = m_dirLE->text();
-  if (!path.isEmpty() && !path.endsWith('/')) {
-    path.push_back('/');
-  }
-  return path;
+  return m_tessdataDir;
 }
 
 QString
@@ -96,17 +115,19 @@ OCRSettingsDialog::openDir()
 {
   const QString path =
     QFileDialog::getExistingDirectory(this,
-                                      tr("Choose tessdata parent directory"),
+                                      tr("Choose the tessdata directory, or its parent directory"),
                                       QStringLiteral("./"),
                                       QFileDialog::ShowDirsOnly);
-  m_dirLE->setText(path);
+  //B: a cancelled dialog cleared the directory
+  if (!path.isEmpty()) {
+    m_dirLE->setText(path);
+  }
 }
 
 void
 OCRSettingsDialog::getEnv()
 {
-  QString envVar = qgetenv("TESSDATA_PREFIX");
-  m_dirLE->setText(envVar);
+  m_dirLE->setText(qEnvironmentVariable("TESSDATA_PREFIX"));
 }
 
 void
@@ -115,14 +136,12 @@ OCRSettingsDialog::updateLanguages()
   //populate m_langCB
   m_langCB->clear();
 
-  QDir dir(m_dirLE->text());
-  bool ok = dir.cd(QStringLiteral("tessdata"));
-  if (ok) {
-    dir.setFilter(QDir::Files | QDir::Readable);
-    QStringList filters;
-    filters << QStringLiteral("*.traineddata");
-    dir.setNameFilters(filters);
-    QStringList files = dir.entryList();
+  m_tessdataDir = findTessdataDir(m_dirLE->text());
+  if (!m_tessdataDir.isEmpty()) {
+    const QStringList files =
+      QDir(m_tessdataDir)
+        .entryList({ QStringLiteral("*.traineddata") },
+                   QDir::Files | QDir::Readable, QDir::Name);
     for (const auto &file : files) {
       QString lang = file;
       lang.truncate(file.lastIndexOf(QStringLiteral(".traineddata")));

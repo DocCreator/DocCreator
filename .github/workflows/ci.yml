@@ -8,6 +8,13 @@ on:
 permissions:
   contents: read
 
+# The actions are pinned by the commit of their release, and the manylinux
+# image by its digest: a tag can be moved to other code, which would then
+# run here. To update one, take the commit of the new release
+# ("git ls-remote --tags https://github.com/<owner>/<action>"), or the
+# digest of the image ("docker buildx imagetools inspect <image>"), and
+# keep the version in the comment.
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -73,9 +80,13 @@ jobs:
 
           # Qt 5 is still supported (cf. the root CMakeLists.txt), with the
           # tesseract of the distribution, whose models FindTesseract finds.
-          - name: full, gcc, Qt 5, system tesseract, Release
-            packages: qtbase5-dev libqt5opengl5-dev libqt5xmlpatterns5-dev libtesseract-dev libleptonica-dev tesseract-ocr-eng tesseract-ocr-fra
+          # Qt 6 is installed too: the 3D window searched for Qt again, found
+          # Qt 6, and the program mixed both (fixed in ad033fb); the step
+          # "Check that only Qt 5 is linked" says if a program does again.
+          - name: full, gcc, Qt 5 (Qt 6 installed too), system tesseract, Release
+            packages: qtbase5-dev libqt5opengl5-dev libqt5xmlpatterns5-dev qt6-base-dev libtesseract-dev libleptonica-dev tesseract-ocr-eng tesseract-ocr-fra
             selftest: true
+            only_qt5: true
             cmake: >-
               -DCMAKE_BUILD_TYPE=Release
               -DDOCCREATOR_QT_VERSION=5
@@ -84,6 +95,20 @@ jobs:
             packages: qt6-base-dev
             cmake: >-
               -DCMAKE_BUILD_TYPE=RelWithDebInfo
+              -DSANITIZER=address+undefined
+
+          # The fuzz targets and the 3D tools, which no other job builds.
+          # libFuzzer is a clang feature, in libclang-rt-18-dev. The
+          # tesseract of the distribution, as it is not what is tested.
+          - name: fuzzers and 3D tools, clang, AddressSanitizer + UndefinedBehaviorSanitizer
+            packages: clang libclang-rt-18-dev qt6-base-dev libtesseract-dev libleptonica-dev tesseract-ocr-eng tesseract-ocr-fra
+            fuzz: true
+            cmake: >-
+              -DCMAKE_BUILD_TYPE=RelWithDebInfo
+              -DCMAKE_C_COMPILER=clang
+              -DCMAKE_CXX_COMPILER=clang++
+              -DBUILD_FUZZERS=ON
+              -DBUILD_OTHER_PROGS_3D=ON
               -DSANITIZER=address+undefined
 
           # Debug, so -Wall and _GLIBCXX_ASSERTIONS too. The coverage target
@@ -105,7 +130,7 @@ jobs:
       TSAN_OPTIONS: external_symbolizer_path=/usr/lib/llvm-18/bin/llvm-symbolizer:suppressions=${{ github.workspace }}/cmake/sanitizers/tsan.supp:second_deadlock_stack=1:halt_on_error=1
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The kernel of the runner randomizes the mappings over more bits
       # than ThreadSanitizer supports ("unexpected memory mapping").
@@ -125,7 +150,7 @@ jobs:
       # downloads and checks.
       - name: Cache the tesseract models
         if: ${{ !contains(matrix.cmake, 'BUILD_ONLY_DEGRADATIONS=ON') }}
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: thirdparty/tessdata
           key: tessdata-${{ hashFiles('software/DocCreator/CMakeLists.txt') }}
@@ -139,6 +164,43 @@ jobs:
       - name: Test
         if: ${{ !matrix.coverage }}
         run: ctest --test-dir build --output-on-failure --parallel 4
+
+      - name: Check that only Qt 5 is linked
+        if: ${{ matrix.only_qt5 }}
+        run: |
+          status=0
+          for f in $(find build -type f -perm -u+x -name '*' ! -name '*.sh' ! -name '*.py'); do
+            if file "$f" | grep -q ELF && ldd "$f" 2>/dev/null | grep -q 'libQt6'; then
+              echo "$f links Qt 6:"
+              ldd "$f" | grep libQt
+              status=1
+            fi
+          done
+          exit $status
+
+      # The tests fuzzSeeds_* only replay the seeds: each target fuzzes
+      # from them for a bounded run (cf fuzz/README.txt). Then the 3D
+      # tools, which no test runs, on a mesh of data/Mesh, both ways; they
+      # can report success after a failed write, so their outputs are
+      # checked.
+      - name: Fuzz, and run the 3D tools
+        if: ${{ matrix.fuzz }}
+        run: |
+          cd build/fuzz
+          for t in font xmldocument brs; do
+            mkdir -p "corpus_$t"
+            "./fuzz_$t" "corpus_$t" "seeds_$t" -runs=50000 -max_len=65536 -timeout=25 -rss_limit_mb=2048
+          done
+          cd ../..
+          out="$RUNNER_TEMP/meshes"
+          mkdir -p "$out"
+          build/tools/convertBRSOBJ data/Mesh/PlaneRegular.brs "$out/plane.obj"
+          build/tools/convertBRSOBJ "$out/plane.obj" "$out/plane.brs"
+          build/tools/cleanMesh "$out/plane.brs" "$out/clean.brs"
+          build/tools/removeTexCoords "$out/plane.brs" "$out/notex.brs"
+          for f in plane.obj plane.brs clean.brs notex.brs; do
+            test -s "$out/$f" || { echo "$f was not written"; exit 1; }
+          done
 
       # The installed program, out of the build tree: its data, fonts,
       # image formats and tesseract models, and a document rendered.
@@ -159,7 +221,7 @@ jobs:
 
       - name: Upload the coverage report
         if: ${{ matrix.coverage }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: build/coverage/
@@ -185,7 +247,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the image
         run: docker build -f bundlers/Dockerfile -t doccreator .
 
@@ -197,14 +259,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build, repair and test the wheel
         run: >-
           docker run --rm -e PYTHON_VERSIONS=cp312-cp312 -v "$PWD":/io
-          quay.io/pypa/manylinux_2_28_x86_64
+          quay.io/pypa/manylinux_2_28_x86_64@sha256:70ef1f19865cfe172f19bc340a8937d119f29a00822803ae3f1880a6e5ae4de7
           /io/wrapper/python/build_wheels_manylinux.sh
       - name: Upload the wheel
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: DocCreatorPy-manylinux-wheel
           path: WHEELS/*.whl
@@ -252,7 +314,7 @@ jobs:
       - name: Keep the line endings of the repository
         run: git config --global core.autocrlf false
 
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # Pinned: the version of the prebuilt OpenCV of Chocolatey changes
       # the names of its DLLs (opencv_world<version>.dll).
@@ -276,20 +338,20 @@ jobs:
       # It also adds Qt's bin directory, with its DLLs, to the PATH.
       - name: Install Qt
         if: ${{ matrix.qt }}
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: '6.8.3'
           arch: win64_msvc2022_64
           cache: true
 
       - name: Set up the MSVC environment
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
         with:
           arch: x64
 
       - name: Cache the tesseract models
         if: ${{ !contains(matrix.cmake, 'BUILD_ONLY_DEGRADATIONS=ON') }}
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: thirdparty/tessdata
           key: tessdata-${{ hashFiles('software/DocCreator/CMakeLists.txt') }}
@@ -460,7 +522,7 @@ jobs:
 
       - name: Upload the installer
         if: ${{ matrix.installer }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: DocCreator-Windows-installer
           path: build/bundlers/win/DocCreator-*_setup.exe
@@ -516,7 +578,7 @@ jobs:
       OPENCV_SHA256: b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095
 
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install the dependencies
         run: |
@@ -525,7 +587,7 @@ jobs:
 
       - name: Install Qt
         if: ${{ matrix.qt }}
-        uses: jurplel/install-qt-action@v4
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
         with:
           version: '6.8.3'
           host: mac
@@ -539,7 +601,7 @@ jobs:
       - name: Cache OpenCV
         if: ${{ matrix.opencv_from_sources }}
         id: cache-opencv
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/opencv
           key: opencv-${{ env.OPENCV_VERSION }}-${{ runner.os }}-${{ runner.arch }}-1
@@ -571,7 +633,7 @@ jobs:
         run: echo "DEPS_PREFIX_PATH=$HOME/opencv;$QT_ROOT_DIR" >> "$GITHUB_ENV"
 
       # The python of Homebrew does not let pip install packages
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: ${{ matrix.python }}
         with:
           python-version: '3.13'
@@ -584,7 +646,7 @@ jobs:
 
       - name: Cache the tesseract models
         if: ${{ !contains(matrix.cmake, 'BUILD_ONLY_DEGRADATIONS=ON') }}
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: thirdparty/tessdata
           key: tessdata-${{ hashFiles('software/DocCreator/CMakeLists.txt') }}
@@ -603,8 +665,8 @@ jobs:
         run: ctest --test-dir build --output-on-failure --parallel 4
 
       # mac_bundle.sh checks that the application only depends on the
-      # system and on itself. make_dmg.sh writes the dmg in the current
-      # directory.
+      # system and on itself. The dmg is written in the directory given to
+      # it.
       - name: Make the application bundle and the dmg
         if: ${{ matrix.bundle }}
         run: |
@@ -631,7 +693,7 @@ jobs:
 
       - name: Upload the dmg
         if: ${{ matrix.bundle }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: DocCreator-macOS-dmg
           path: bundle/*.dmg

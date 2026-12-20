@@ -206,9 +206,9 @@ From the build directory:
 `mkdir bundle`  
 `cd bundle`  
 `sh ../bundlers/mac/mac_bundle.sh "$PWD"`  
-The application is in `bundle/application`, and the dmg is written in the current directory.
+The application is in `bundle/application`, and the dmg in `bundle`: the directory given to the script (`<MyInstallationPrefix>/Bundle` without one).
 macdeployqt copies Qt, OpenCV and the libraries they depend on in the application. The script then checks that the application only depends on the system and on itself, and stops otherwise: use Qt from its installer and OpenCV built from sources (see "macOS" above).
-The script asks Finder to lay out the window of the dmg: macOS may ask you to allow your terminal to control Finder.
+The script asks Finder to lay out the window of the dmg: macOS may ask you to allow your terminal to control Finder. If Finder cannot be controlled, the dmg is made without the layout, with a warning.
 
 ### Windows 
 

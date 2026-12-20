@@ -1099,15 +1099,18 @@ GLWidget::keyPressEvent(QKeyEvent *event)
 
   switch (event->key()) {
     case Qt::Key_S:
+      //B: the cursor was the application's override cursor, which stayed
+      // a cross, over all the windows, once this one was closed in
+      // selection mode: it is this widget's, and goes with it
       if (m_mode != Mode::SELECTION_VERTEX) {
         m_mode = Mode::SELECTION_VERTEX;
-        QGuiApplication::setOverrideCursor(Qt::CrossCursor);
+        setCursor(Qt::CrossCursor);
         std::cerr << "Mode::SELECTION_VERTEX\n";
         m_selectedVertices.clear();
       }
       else {
         m_mode = Mode::MOVE_CAMERA;
-        QGuiApplication::restoreOverrideCursor();
+        unsetCursor();
         std::cerr << "Mode::MOVE_CAMERA\n";
       }
       break;

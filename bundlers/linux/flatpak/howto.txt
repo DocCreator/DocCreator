@@ -5,6 +5,9 @@
 # runtime 6.8 (Qt 6), OpenCV 5.0, leptonica and tesseract from their
 # release archives, and the DocCreator of this source tree; every download
 # is checked by its SHA256, as flatpak-builder builds without network.
+#B: Eigen was the archive GitLab makes on demand, whose bytes can change:
+# it is the checkout of its tag, at its commit, whose content the
+# configuration checks (cf FETCH_ARCHIVE_CONTENT_VERIFIED()).
 
 #You should first install flatpak and flatpak-builder:
 #On Fedora

@@ -13,6 +13,8 @@ set_target_properties(testApp PROPERTIES CXX_STANDARD 17
   CXX_STANDARD_REQUIRED YES
   CXX_EXTENSIONS NO
   )
+#the language models configure downloads, when tesseract is built
+target_compile_definitions(testApp PRIVATE TESSDATA_TEST_DIR="${CMAKE_SOURCE_DIR}/thirdparty/tessdata")
 add_test(testApp testApp)
 #no display is needed
 set_tests_properties(testApp PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

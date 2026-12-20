@@ -10,21 +10,26 @@
 #include <QDir>
 #include <QFile>
 #include <QTemporaryDir>
+#include <QTimer>
 
 #include <cmath>
 
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QPushButton>
 
 #include "Assistant.hpp"
 #include "Degradations/BlurFilterDialog.hpp"
+#include "Degradations/Distortion3DModel/src/GLWidget.hpp"
 #include "Degradations/Distortion3DModel/src/RandomScreenshotsParamsDialog.hpp"
 #include "Degradations/GradientDomainDegradationDialog.hpp"
 #include "Document/DocumentToXMLExporter.hpp"
 #include "FontGenerator/Binarization.hpp"
+#include "FontGenerator/OCRDialog.hpp"
+#include "FontGenerator/OCRSettingsDialog.hpp"
 #include "context/documentcontext.h"
 #include "models/doc/document.h"
 #include "Degradations/HoleDegradationDialog.hpp"
@@ -144,6 +149,41 @@ TEST_CASE("FontEditorView::setCenterChar without a current font")
   FontEditorController controller;
   FontEditorView view(&controller);
   REQUIRE_NOTHROW(view.setCenterChar(&ch));
+}
+
+TEST_CASE("The wizard opens without a box, and without the ground truth folder")
+{
+  //B: with no mesh in the meshes folder, the constructor showed an error
+  // box, even if the 3D distortion was never used (and this test waited
+  // for it). A box is closed, and said, instead.
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  //a configuration of its own, with an empty meshes folder
+  Core::ConfigurationManager::initialize(QDir(dir.path()).filePath(QStringLiteral("test.ini")));
+  Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigMeshFolderKey, dir.path());
+  QStringList boxes;
+  QTimer closer;
+  QObject::connect(&closer, &QTimer::timeout, [&boxes] {
+    if (QWidget *modal = QApplication::activeModalWidget()) {
+      boxes << modal->windowTitle();
+      modal->close();
+    }
+  });
+  closer.start(100);
+
+  {
+    Assistant assistant(nullptr);
+    INFO(boxes.join(QStringLiteral(", ")).toStdString());
+    REQUIRE(boxes.isEmpty());
+
+    //B: the ground truth folder was asked for, and never used
+    for (const char *name : { "CheckGT", "FolderGTTextSemi", "gtFilePath", "btnChooseGTDir" }) {
+      INFO(name);
+      auto w = assistant.findChild<QWidget *>(QString::fromLatin1(name));
+      REQUIRE(w != nullptr);
+      REQUIRE(w->isHidden());
+    }
+  }
 }
 
 TEST_CASE("Assistant::imageBasenames are unique among the input images")
@@ -292,6 +332,171 @@ TEST_CASE("RandomScreenshotsParamsDialog keeps theta inside +-pi/2")
   for (QDoubleSpinBox *spinBox : spinBoxes)
     spinBox->setValue(-10.);
   REQUIRE(dialog.getMinTheta() > -M_PI_2);
+}
+
+TEST_CASE("The selection cursor of the 3D view goes with it")
+{
+  //B: it was the application's override cursor, a cross over all the
+  // windows once the 3D window was closed in selection mode
+  REQUIRE(QGuiApplication::overrideCursor() == nullptr);
+  {
+    GLWidget view;
+    QKeyEvent press(QEvent::KeyPress, Qt::Key_S, Qt::NoModifier, QStringLiteral("s"));
+    QCoreApplication::sendEvent(&view, &press);
+    REQUIRE(view.cursor().shape() == Qt::CrossCursor);
+    REQUIRE(QGuiApplication::overrideCursor() == nullptr);
+    QCoreApplication::sendEvent(&view, &press);
+    REQUIRE(view.cursor().shape() == Qt::ArrowCursor);
+    QCoreApplication::sendEvent(&view, &press);
+    REQUIRE(view.cursor().shape() == Qt::CrossCursor);
+    //closed in selection mode
+  }
+  REQUIRE(QGuiApplication::overrideCursor() == nullptr);
+}
+
+namespace {
+
+  //sets TESSDATA_PREFIX while it exists, or unsets it for a null @a value
+  class TessdataPrefix
+  {
+  public:
+    explicit TessdataPrefix(const QString &value)
+      : _had(qEnvironmentVariableIsSet("TESSDATA_PREFIX"))
+      , _old(qgetenv("TESSDATA_PREFIX"))
+    {
+      if (value.isNull())
+        qunsetenv("TESSDATA_PREFIX");
+      else
+        qputenv("TESSDATA_PREFIX", value.toLocal8Bit());
+    }
+    ~TessdataPrefix()
+    {
+      if (_had)
+        qputenv("TESSDATA_PREFIX", _old);
+      else
+        qunsetenv("TESSDATA_PREFIX");
+    }
+    TessdataPrefix(const TessdataPrefix &) = delete;
+    TessdataPrefix &operator=(const TessdataPrefix &) = delete;
+
+  private:
+    bool _had;
+    QByteArray _old;
+  };
+
+  struct OCRSettingsState
+  {
+    QStringList languages;
+    bool okEnabled;
+    QString tessdataDir;
+  };
+
+  OCRSettingsState
+  ocrSettings(const QString &configured)
+  {
+    OCRSettingsDialog dialog(nullptr, configured);
+    auto combo = dialog.findChild<QComboBox *>();
+    auto buttons = dialog.findChild<QDialogButtonBox *>();
+    REQUIRE(combo != nullptr);
+    REQUIRE(buttons != nullptr);
+    OCRSettingsState state;
+    for (int i = 0; i < combo->count(); ++i)
+      state.languages << combo->itemText(i);
+    state.okEnabled = buttons->button(QDialogButtonBox::Ok)->isEnabled();
+    state.tessdataDir = dialog.tessdataDir();
+    return state;
+  }
+
+} //namespace
+
+TEST_CASE("OCRSettingsDialog finds the languages from either directory")
+{
+  //B: the directory had to be the parent of "tessdata": TESSDATA_PREFIX
+  // set the tesseract 4 and 5 way, to the tessdata directory itself, gave
+  // no language, and was used even then instead of the configured one.
+  // With no directory, OK stayed enabled with no language.
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  QDir root(dir.path());
+  REQUIRE(root.mkpath(QStringLiteral("parent/tessdata")));
+  REQUIRE(root.mkdir(QStringLiteral("models")));
+  writeFile(root.filePath(QStringLiteral("parent/tessdata/fra.traineddata")), "x");
+  writeFile(root.filePath(QStringLiteral("parent/tessdata/eng.traineddata")), "x");
+  writeFile(root.filePath(QStringLiteral("models/deu.traineddata")), "x");
+  const QString parent = root.filePath(QStringLiteral("parent"));
+  const QString tessdata = QDir(root.filePath(QStringLiteral("parent/tessdata"))).absolutePath();
+  const QString models = QDir(root.filePath(QStringLiteral("models"))).absolutePath();
+  const QStringList engFra = { QStringLiteral("eng"), QStringLiteral("fra") };
+
+  SECTION("TESSDATA_PREFIX, the tessdata directory")
+  {
+    TessdataPrefix env(tessdata);
+    const OCRSettingsState s = ocrSettings(QString());
+    REQUIRE(s.languages == engFra);
+    REQUIRE(s.okEnabled);
+    REQUIRE(s.tessdataDir == tessdata);
+  }
+  SECTION("TESSDATA_PREFIX, its parent")
+  {
+    TessdataPrefix env(parent);
+    const OCRSettingsState s = ocrSettings(QString());
+    REQUIRE(s.languages == engFra);
+    REQUIRE(s.tessdataDir == tessdata);
+  }
+  SECTION("a directory of another name")
+  {
+    TessdataPrefix env(models);
+    const OCRSettingsState s = ocrSettings(parent);
+    REQUIRE(s.languages == QStringList{ QStringLiteral("deu") });
+    REQUIRE(s.tessdataDir == models);
+  }
+  SECTION("TESSDATA_PREFIX without languages: the configured directory")
+  {
+    TessdataPrefix env(root.filePath(QStringLiteral("doesNotExist")));
+    const OCRSettingsState s = ocrSettings(parent);
+    REQUIRE(s.languages == engFra);
+    REQUIRE(s.tessdataDir == tessdata);
+  }
+  SECTION("no directory")
+  {
+    TessdataPrefix env{ QString() };
+    const OCRSettingsState s = ocrSettings(QString());
+    REQUIRE(s.languages.isEmpty());
+    REQUIRE_FALSE(s.okEnabled);
+    REQUIRE(s.tessdataDir.isEmpty());
+  }
+  SECTION("a directory without languages")
+  {
+    TessdataPrefix env{ QString() };
+    const OCRSettingsState s = ocrSettings(dir.path());
+    REQUIRE(s.languages.isEmpty());
+    REQUIRE_FALSE(s.okEnabled);
+  }
+}
+
+TEST_CASE("OCRDialog initializes tesseract with the directory of the settings")
+{
+  //the directory given by OCRSettingsDialog, whatever its name
+  const QString eng = QStringLiteral(TESSDATA_TEST_DIR "/eng.traineddata");
+  if (!QFileInfo::exists(eng)) {
+    SKIP("no " << eng.toStdString());
+  }
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  QDir root(dir.path());
+  REQUIRE(root.mkdir(QStringLiteral("models")));
+  REQUIRE(QFile::copy(eng, root.filePath(QStringLiteral("models/eng.traineddata"))));
+
+  TessdataPrefix env(root.filePath(QStringLiteral("models")));
+  OCRSettingsDialog settings;
+  REQUIRE(settings.language() == QStringLiteral("eng"));
+  OCRDialog ocr;
+  ocr.setParameters(settings.tessdataDir(), settings.language());
+  REQUIRE(ocr.init(makeImage(64, 64), makeImage(64, 64)));
+
+  OCRDialog wrong;
+  wrong.setParameters(dir.path(), settings.language());
+  REQUIRE_FALSE(wrong.init(makeImage(64, 64), makeImage(64, 64)));
 }
 
 int

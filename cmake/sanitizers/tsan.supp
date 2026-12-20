@@ -19,8 +19,11 @@ called_from_lib:libopencv_imgproc
 called_from_lib:libopencv_photo
 race:^cv::parallel_for_
 race:^cv::ParallelLoopBody
-race:^cv::_InputArray::init
-race:^cv::Mat::ptr
+# B: race:^cv::_InputArray::init and race:^cv::Mat::ptr were here. Both are
+# inline, compiled in this tree, and called on every image: they hid any
+# race on a cv::Mat header shared between the threads of testConcurrency,
+# which is what it is there to find. Without them, the tests report
+# nothing more (OpenCV 4.6 of Ubuntu 24.04, clang 18).
 
 # The bodies cv::parallel_for_ runs are compiled here, so the two accesses
 # it reports are both in this tree: the main thread fills the body on its
