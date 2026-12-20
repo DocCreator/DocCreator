@@ -414,8 +414,13 @@ readBRS(const std::string &filename, Mesh &mesh)
                 << mesh.numTriangles() * 3 * sizeof(uint32_t) << "\n";
 #endif
       ReadBitstream rb(data, size8);
-      DecompressIndexBuffer(mesh.triangles.data(), mesh.numTriangles(), rb);
+      const bool decoded =
+        DecompressIndexBuffer(mesh.triangles.data(), mesh.numTriangles(), rb);
       free(data);
+      if (!decoded) {
+        mesh.clear();
+        return false;
+      }
 
 #ifndef NDEBUG
       {
@@ -653,10 +658,11 @@ decodeBRSDataAux(int type,
     mesh.allocateTriangles(numTris);
 
     //cf readbitstream.h: the reader stops at the end of the index data,
-    // and says if the decoder asked for more
+    // and says if the decoder asked for more. The decoder says if the
+    // format it reads is not one (it then decoded nothing).
     ReadBitstream rb(cBUF, size);
-    DecompressIndexBuffer(mesh.triangles.data(), mesh.numTriangles(), rb);
-    if (rb.Overrun())
+    if (!DecompressIndexBuffer(mesh.triangles.data(), mesh.numTriangles(), rb)
+        || rb.Overrun())
       return false;
     cBUF += size;
   }
@@ -1171,65 +1177,38 @@ writeBRS(const std::string &filename, const Mesh &mesh)
       cBUF += size;
       assert(cBUF <= BUF + totalSize);
 
-      //copy vertices (with remap)
-      {
-        float *dst = (float *)cBUF;
-
+      /*
+        B: the values were stored through a float * at cBUF, which follows
+        the compressed index buffer, of any size: misaligned, which is
+        undefined. The values of the unused vertices were not written, and
+        the file got what malloc() left there. They are remapped into a
+        vector of zeros, and copied.
+      */
+      //copy @a values (@a n per vertex), with remap
+      const auto copyRemapped = [&](const std::vector<float> &values,
+                                    uint32_t n) {
+        std::vector<float> dst(size_t(mesh.numVertices()) * n, 0.f);
         for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
           const uint32_t oldInd = i;
           const uint32_t newInd = vertexRemap[i];
           if (newInd != 0xFFFFFFFF) {
             assert(newInd < mesh.numVertices());
-            assert(oldInd < mesh.numVertices());
-            dst[3 * newInd + 0] = mesh.vertices[3 * oldInd + 0];
-            dst[3 * newInd + 1] = mesh.vertices[3 * oldInd + 1];
-            dst[3 * newInd + 2] = mesh.vertices[3 * oldInd + 2];
+            for (uint32_t k = 0; k < n; ++k) {
+              dst[n * newInd + k] = values[n * oldInd + k];
+            }
           }
         }
-        cBUF += sv3;
+        memcpy(cBUF, dst.data(), dst.size() * sizeof(float));
+        cBUF += dst.size() * sizeof(float);
         assert(cBUF <= BUF + totalSize);
+      };
+
+      copyRemapped(mesh.vertices, 3);
+      if (mesh.hasTexCoords()) {
+        copyRemapped(mesh.texCoords, 2);
       }
-
-      //copy texcoords if any (with remap)
-      {
-        if (mesh.hasTexCoords()) {
-          float *dst = (float *)cBUF;
-
-          for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
-            const uint32_t oldInd = i;
-            const uint32_t newInd = vertexRemap[i];
-            if (newInd != 0xFFFFFFFF) {
-              assert(newInd < mesh.numVertices());
-              assert(oldInd < mesh.numVertices());
-              dst[2 * newInd + 0] = mesh.texCoords[2 * oldInd + 0];
-              dst[2 * newInd + 1] = mesh.texCoords[2 * oldInd + 1];
-            }
-          }
-          cBUF += sv2;
-          assert(cBUF <= BUF + totalSize);
-        }
-      }
-
-      //copy normals if any (with remap)
-      {
-        if (mesh.hasNormals()) {
-          float *dst = (float *)cBUF;
-
-          for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
-            const uint32_t oldInd = i;
-            const uint32_t newInd = vertexRemap[i];
-            if (newInd != 0xFFFFFFFF) {
-              assert(newInd < mesh.numVertices());
-              assert(oldInd < mesh.numVertices());
-              dst[3 * newInd + 0] = mesh.normals[3 * oldInd + 0];
-              dst[3 * newInd + 1] = mesh.normals[3 * oldInd + 1];
-              dst[3 * newInd + 2] = mesh.normals[3 * oldInd + 2];
-            }
-          }
-
-          cBUF += sv3;
-          assert(cBUF <= BUF + totalSize);
-        }
+      if (mesh.hasNormals()) {
+        copyRemapped(mesh.normals, 3);
       }
 
       /*

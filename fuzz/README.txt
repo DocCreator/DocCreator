@@ -18,7 +18,7 @@ libFuzzer is a clang feature; there is no gcc equivalent.
   cmake -S . -B buildfuzz -DCMAKE_CXX_COMPILER=clang++ \
         -DCMAKE_C_COMPILER=clang -DBUILD_FUZZERS=ON \
         -DSANITIZER=address+undefined
-  make -C buildfuzz fuzz_font fuzz_xmldocument fuzz_brs -j8
+  make -C buildfuzz fuzz_font fuzz_xmldocument fuzz_brs fuzz_seeds -j8
 
 A fuzz target without a sanitiser only finds the crashes that happen to be
 fatal, which misses most of the point: pass SANITIZER as above.
@@ -27,14 +27,27 @@ Running
 -------
 
   cd buildfuzz/fuzz
-  ./fuzz_font corpus_font -max_total_time=600
-  ./fuzz_xmldocument corpus_xmldocument -max_total_time=600
-  ./fuzz_brs corpus_brs -max_total_time=600 -max_len=100000
+  ./fuzz_font corpus_font seeds_font -max_total_time=600 -max_len=65536
+  ./fuzz_xmldocument corpus_xmldocument seeds_xmldocument -max_total_time=600 -max_len=65536
+  ./fuzz_brs corpus_brs seeds_brs -max_total_time=600 -max_len=65536
 
-The corpus directories are filled at configure time with the fonts of
-data/font and the document of fuzz/corpus_xmldocument, so that a run
-starts from something the readers accept. libFuzzer writes the inputs it
-keeps back into them, so a later run starts where the last one stopped.
+The seeds_* directories hold inputs the readers accept, so that a run
+starts from them rather than from nothing: small fonts (.bof and .of) and
+meshes (.brs, and the decompressed data that fuzz_brs also decodes),
+written at build time by make_seeds with the writers of the project, and
+the document of fuzz/seeds_xmldocument. Each one is at most 64 KB:
+libFuzzer cuts an input longer than -max_len, and a reader refuses what is
+left of a cut file. libFuzzer writes the inputs it keeps into the first
+directory, corpus_*, so a later run starts where the last one stopped;
+the seeds are not changed.
+
+Without -max_len, libFuzzer takes the size of the largest input of the
+corpus: give it, so that an input kept from a long run does not slow the
+next ones. The larger files of data/ can be added as one more directory,
+for a long run with a larger -max_len.
+
+The tests fuzzSeeds_font, fuzzSeeds_brs and fuzzSeeds_xmldocument (ctest)
+run each target once on each of its seeds, without fuzzing.
 
 Useful options:
 
@@ -60,4 +73,4 @@ In CI
 A bounded run makes a usable job; it is not a substitute for a long one,
 but it catches a regression on the corpus that has accumulated:
 
-  ./fuzz_font corpus_font -runs=50000 -max_len=65536 -timeout=25
+  ./fuzz_font corpus_font seeds_font -runs=50000 -max_len=65536 -timeout=25

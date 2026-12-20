@@ -183,6 +183,83 @@ TEST_CASE("readBRS reads back what writeBRS wrote")
   std::remove(filename.c_str());
 }
 
+TEST_CASE("readBRS reads back what writeBRS wrote, for every type")
+{
+  /*
+    B: writeBRS() stored the values through a float * just after the
+    compressed index buffer, of any size: misaligned, which is undefined
+    (reported by the undefined behaviour sanitizer, with the meshes of the
+    seeds of fuzz_brs).
+  */
+  for (const int type : { VERTICES, VERTICES | TEXCOORDS, VERTICES | NORMALS,
+                          VERTICES | TEXCOORDS | NORMALS }) {
+    INFO("type " << type);
+    //a grid of 4 x 3 cells
+    const uint32_t w = 4, h = 3;
+    Mesh a;
+    a.allocateVertices((w + 1) * (h + 1));
+    if (type & TEXCOORDS)
+      a.allocateTexCoords();
+    if (type & NORMALS)
+      a.allocateNormals();
+    for (uint32_t i = 0; i < a.numVertices(); ++i) {
+      a.vertices[3 * i + 0] = static_cast<float>(i % (w + 1));
+      a.vertices[3 * i + 1] = static_cast<float>(i / (w + 1));
+      a.vertices[3 * i + 2] = 0.25f * static_cast<float>(i);
+      if (type & TEXCOORDS) {
+        a.texCoords[2 * i + 0] = 0.1f * static_cast<float>(i);
+        a.texCoords[2 * i + 1] = 0.05f * static_cast<float>(i);
+      }
+      if (type & NORMALS) {
+        a.normals[3 * i + 0] = 0.f;
+        a.normals[3 * i + 1] = 0.01f * static_cast<float>(i);
+        a.normals[3 * i + 2] = 1.f;
+      }
+    }
+    a.allocateTriangles(2 * w * h);
+    uint32_t *tri = a.triangles.data();
+    for (uint32_t y = 0; y < h; ++y) {
+      for (uint32_t x = 0; x < w; ++x) {
+        const uint32_t i0 = y * (w + 1) + x, i1 = i0 + 1, i2 = i0 + w + 1, i3 = i2 + 1;
+        for (const uint32_t i : { i0, i1, i3, i0, i3, i2 })
+          *tri++ = i;
+      }
+    }
+
+    const std::string filename = tmpFilename("type" + std::to_string(type));
+    REQUIRE(writeBRS(filename, a));
+    Mesh b;
+    REQUIRE(readBRS(filename, b));
+    std::remove(filename.c_str());
+    REQUIRE(b.numVertices() == a.numVertices());
+    REQUIRE(b.numTriangles() == a.numTriangles());
+    REQUIRE(b.hasTexCoords() == a.hasTexCoords());
+    REQUIRE(b.hasNormals() == a.hasNormals());
+    REQUIRE(indicesAreVertices(b));
+
+    //vertices may be reordered: the same values per vertex, in some order
+    auto values = [](const Mesh &m) {
+      std::vector<std::array<float, 8>> v(m.numVertices());
+      for (uint32_t i = 0; i < m.numVertices(); ++i) {
+        v[i] = { m.vertices[3 * i], m.vertices[3 * i + 1], m.vertices[3 * i + 2],
+                 0.f, 0.f, 0.f, 0.f, 0.f };
+        if (m.hasTexCoords()) {
+          v[i][3] = m.texCoords[2 * i];
+          v[i][4] = m.texCoords[2 * i + 1];
+        }
+        if (m.hasNormals()) {
+          v[i][5] = m.normals[3 * i];
+          v[i][6] = m.normals[3 * i + 1];
+          v[i][7] = m.normals[3 * i + 2];
+        }
+      }
+      std::sort(v.begin(), v.end());
+      return v;
+    };
+    REQUIRE(values(a) == values(b));
+  }
+}
+
 TEST_CASE("readBRS refuses a damaged file and leaves the mesh empty")
 {
   const std::vector<unsigned char> plane = readBytes(PLANE);
@@ -356,6 +433,30 @@ TEST_CASE("decodeBRSData")
     //indices up to numVertices - 1, but data for 10 vertices only
     const std::vector<unsigned char> d = makeData(type, 10, triangles, numVertices);
     REQUIRE(refused(type, 10, numTriangles, d));
+  }
+
+  SECTION("an index buffer format that is not one")
+  {
+    /*
+      B: the format read from the index buffer was converted to its enum
+      whatever its value, which is undefined out of its range; an unknown
+      format decoded nothing, and the triangles were accepted as allocated,
+      all 0 (found by fuzz_brs, with its seeds of make_seeds)
+    */
+    for (const uint32_t format : { 2u, 4u, 49850u, 0xFFFFFFFFu }) {
+      INFO("format " << format);
+      WriteBitstream wb(4096);
+      wb.WriteVInt(format);
+      for (int i = 0; i < 16; ++i)
+        wb.Write(0, 32);
+      wb.Finish();
+      const size_t size = wb.ByteSize();
+      const size_t floats = size_t(numVertices) * (3 + 2 + 3);
+      std::vector<unsigned char> d(sizeof(size_t) + size + floats * sizeof(float), 0);
+      memcpy(d.data(), &size, sizeof(size_t));
+      memcpy(d.data() + sizeof(size_t), wb.RawData(), size);
+      REQUIRE(refused(type, numVertices, numTriangles, d));
+    }
   }
 
   SECTION("types that are not ones")

@@ -45,21 +45,67 @@ SET_TARGET_PROPERTIES(fuzz_brs PROPERTIES
   )
 LIST(APPEND FUZZ_TARGETS fuzz_brs.cpp)
 
-# Seed corpora, so that a run starts from something the readers accept
-# instead of from nothing.
-FILE(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/corpus_font)
-FILE(GLOB _seed_fonts ${CMAKE_SOURCE_DIR}/data/font/*.bof ${CMAKE_SOURCE_DIR}/data/font/*.of)
-IF(_seed_fonts)
-  FILE(COPY ${_seed_fonts} DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/corpus_font)
+# The seeds, so that a run starts from inputs the readers accept instead
+# of from nothing: seeds_<target>, given to libFuzzer after corpus_<target>,
+# where it writes the inputs it keeps (cf README.txt).
+# B: the seeds were the fonts of data/font and two meshes of data/Mesh, of
+# 80 to 570 KB: libFuzzer cuts an input to -max_len, 64 KB, and the readers
+# refused what was left. They are now small files written by make_seeds,
+# with the writers of the project, at most FUZZ_MAX_LEN bytes each.
+SET(FUZZ_MAX_LEN 65536)
+
+ADD_EXECUTABLE(make_seeds make_seeds.cpp)
+TARGET_INCLUDE_DIRECTORIES(make_seeds PRIVATE ${FRAMEWORK_INCLUDE_DIRS}
+  ${CMAKE_SOURCE_DIR}/framework/src/Degradations/Distortion3DModel/thirdparty)
+TARGET_LINK_LIBRARIES(make_seeds DocCreatorFramework Distortion3DMesh IndexBufferCompression ${QT_LIBRARIES})
+SET_TARGET_PROPERTIES(make_seeds PROPERTIES
+  CXX_STANDARD 17
+  CXX_STANDARD_REQUIRED YES
+  CXX_EXTENSIONS NO
+  )
+
+SET(_seeds_stamp ${CMAKE_CURRENT_BINARY_DIR}/seeds.stamp)
+ADD_CUSTOM_COMMAND(
+  OUTPUT ${_seeds_stamp}
+  COMMAND ${CMAKE_COMMAND} -E rm -rf seeds_font seeds_brs
+  COMMAND ${CMAKE_COMMAND} -E make_directory seeds_font seeds_brs
+  COMMAND make_seeds ${CMAKE_SOURCE_DIR}/data seeds_font seeds_brs ${FUZZ_MAX_LEN}
+  COMMAND ${CMAKE_COMMAND} -E touch ${_seeds_stamp}
+  DEPENDS make_seeds ${CMAKE_SOURCE_DIR}/data/font/BMTcomplete.bof
+  WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+  COMMENT "Writing the seeds of the fuzz targets"
+  VERBATIM)
+ADD_CUSTOM_TARGET(fuzz_seeds ALL DEPENDS ${_seeds_stamp})
+
+FILE(COPY ${CMAKE_CURRENT_SOURCE_DIR}/seeds_xmldocument
+  DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+
+FOREACH(_target font brs xmldocument)
+  FILE(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/corpus_${_target})
+ENDFOREACH()
+#the large seeds that the corpora of a previous build hold
+FILE(GLOB _old_seeds
+  ${CMAKE_CURRENT_BINARY_DIR}/corpus_font/BMTcomplete.bof
+  ${CMAKE_CURRENT_BINARY_DIR}/corpus_font/JulesVerne.bof
+  ${CMAKE_CURRENT_BINARY_DIR}/corpus_font/manto.bof
+  ${CMAKE_CURRENT_BINARY_DIR}/corpus_font/manuscript.bof
+  ${CMAKE_CURRENT_BINARY_DIR}/corpus_font/montaigne.bof
+  ${CMAKE_CURRENT_BINARY_DIR}/corpus_brs/PlaneRegular.brs
+  ${CMAKE_CURRENT_BINARY_DIR}/corpus_brs/PlaneIrregular.brs)
+IF(_old_seeds)
+  FILE(REMOVE ${_old_seeds})
 ENDIF()
 
-#the two planes: the other meshes of data/Mesh are a megabyte and more
-FILE(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/corpus_brs)
-FILE(COPY ${CMAKE_SOURCE_DIR}/data/Mesh/PlaneRegular.brs ${CMAKE_SOURCE_DIR}/data/Mesh/PlaneIrregular.brs
-  DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/corpus_brs)
-
-FILE(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/corpus_xmldocument)
-FILE(COPY ${CMAKE_CURRENT_SOURCE_DIR}/corpus_xmldocument
-  DESTINATION ${CMAKE_CURRENT_BINARY_DIR})
+# Each target runs once on each of its seeds, without fuzzing: a seed that
+# a change of a reader makes crash, or that its writer makes too long, is
+# caught by the tests.
+IF(BUILD_TESTING)
+  FOREACH(_target font brs xmldocument)
+    ADD_TEST(NAME fuzzSeeds_${_target}
+      COMMAND fuzz_${_target} -runs=0 -max_len=${FUZZ_MAX_LEN}
+              ${CMAKE_CURRENT_BINARY_DIR}/seeds_${_target}
+      WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+  ENDFOREACH()
+ENDIF()
 
 MESSAGE(STATUS "Fuzz targets ENABLED: ${FUZZ_TARGETS}")

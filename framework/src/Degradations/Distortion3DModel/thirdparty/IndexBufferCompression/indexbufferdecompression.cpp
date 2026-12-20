@@ -759,10 +759,15 @@ void DecompressIndiceCodes1( Ty* triangles, uint32_t triangleCount, ReadBitstrea
 }
 
 // Type Generalized indice decompression, detects format from stream.
+// DocCreator: the format, read from the stream, was converted to the enum
+// whatever its value, which is undefined out of its range (0 to 3); an
+// unknown format decoded nothing, and the triangles were taken as they
+// were. The value is checked as an integer, and false returned for one that
+// is not a format.
 template < typename Ty >
-void DecompressIndexBuffer( Ty* triangles, uint32_t triangleCount, ReadBitstream& input )
+bool DecompressIndexBuffer( Ty* triangles, uint32_t triangleCount, ReadBitstream& input )
 {
-    IndexBufferCompressionFormat format = static_cast< IndexBufferCompressionFormat >( input.ReadVInt() );
+    const uint32_t format = input.ReadVInt();
 
     switch ( format )
     {
@@ -781,19 +786,20 @@ void DecompressIndexBuffer( Ty* triangles, uint32_t triangleCount, ReadBitstream
         DecompressTriangleCodesPrefix<Ty>( triangles, triangleCount, input );
         break;
 
-    default: // IBCF_AUTO:
-        break;
+    default: // IBCF_AUTO, which is not written, or not a format
+        return false;
     }
+    return true;
 }
 
 // 32 bit indice decompression
-void DecompressIndexBuffer( uint32_t* triangles, uint32_t triangleCount, ReadBitstream& input )
+bool DecompressIndexBuffer( uint32_t* triangles, uint32_t triangleCount, ReadBitstream& input )
 {
-    DecompressIndexBuffer<uint32_t>( triangles, triangleCount, input );
+    return DecompressIndexBuffer<uint32_t>( triangles, triangleCount, input );
 }
 
 // 16 bit indice decompression
-void DecompressIndexBuffer( uint16_t* triangles, uint32_t triangleCount, ReadBitstream& input )
+bool DecompressIndexBuffer( uint16_t* triangles, uint32_t triangleCount, ReadBitstream& input )
 {
-    DecompressIndexBuffer<uint16_t>( triangles, triangleCount, input );
+    return DecompressIndexBuffer<uint16_t>( triangles, triangleCount, input );
 }
