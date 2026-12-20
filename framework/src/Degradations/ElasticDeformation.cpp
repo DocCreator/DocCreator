@@ -312,7 +312,9 @@ namespace dc {
       const int width = img.cols;
       const int height = img.rows;
       const cv::Point center(width/2, height/2);
-      const int shift = std::min(width, height)/3;
+      //B: 0 for an image narrower or shorter than 3 pixels: two of the
+      // three points were the same, and the affine transform singular
+      const int shift = std::max(std::min(width, height)/3, 1);
       cv::Point2f src[3];
       src[0] = cv::Point2f(static_cast<float>(center.x+shift), static_cast<float>(center.y+shift));
       src[1] = cv::Point2f(static_cast<float>(center.x+shift), static_cast<float>(center.y-shift));

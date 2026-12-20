@@ -86,6 +86,13 @@ TEST_CASE( "Document: pages" )
 
     document.setCurrentPage(p1);
     REQUIRE( document.currentPage() == p1 );
+
+    //B: a page of no document was made current
+    Doc::Page other(&document);
+    document.setCurrentPage(&other);
+    REQUIRE( document.currentPage() == p1 );
+    document.setCurrentPage(nullptr);
+    REQUIRE( document.currentPage() == nullptr );
   }
 
   SECTION("a page removed is no longer current, and is not deleted")
@@ -218,6 +225,19 @@ TEST_CASE( "Page: blocks of each kind" )
     delete text;
   }
 
+  SECTION("removeTextBlocks() does not leave a text block current")
+  {
+    //B: the current block stayed the text block, which the caller deletes
+    page->setCurrentBlock(text);
+    page->removeTextBlocks();
+    REQUIRE( page->currentBlock() == nullptr );
+    delete text;
+    //another current block is kept
+    page->setCurrentBlock(image);
+    page->removeTextBlocks();
+    REQUIRE( page->currentBlock() == image );
+  }
+
   SECTION("background and degradation models")
   {
     page->setBackgroundFileName(QStringLiteral("paper.png"));
@@ -310,6 +330,46 @@ TEST_CASE( "DocComponentBlock: content and copies" )
   }
 
   delete block;
+}
+
+TEST_CASE( "Copies keep the geometry of characters and components" )
+{
+  //B: clone() made characters and components of a null rectangle: a string
+  // split, or pasted, lost the positions of its characters, and was saved
+  // with zeros
+  Doc::Document document;
+  Doc::Document other;
+  auto place = [](auto *e) {
+    e->setX(3);
+    e->setY(4);
+    e->setWidth(10);
+    e->setHeight(20);
+  };
+  auto samePlace = [](const auto *a, const auto *b) {
+    return a->x() == b->x() && a->y() == b->y() && a->width() == b->width() &&
+           a->height() == b->height();
+  };
+
+  Doc::DocCharacter ch(QStringLiteral("a"), 5, &document);
+  place(&ch);
+  std::unique_ptr<Doc::DocCharacter> chCopy(ch.clone());
+  REQUIRE( chCopy->width() == 10 );
+  REQUIRE( samePlace(&ch, chCopy.get()) );
+
+  Doc::DocStyle *style = makeStyle(document, QStringLiteral("default"));
+  Doc::DocString str(style, &document);
+  str.add(ch.clone());
+  std::unique_ptr<Doc::DocString> strCopy(str.clone());
+  REQUIRE( samePlace(&ch, strCopy->getCharacters().at(0)) );
+  std::unique_ptr<Doc::DocString> pasted(str.cloneInto(&other));
+  REQUIRE( samePlace(&ch, pasted->getCharacters().at(0)) );
+  REQUIRE( pasted->getCharacters().at(0)->getDocument() == &other );
+
+  std::unique_ptr<Doc::DocComponent> component(makeComponent(document, 1));
+  place(component.get());
+  std::unique_ptr<Doc::DocComponent> componentCopy(component->clone());
+  REQUIRE( samePlace(component.get(), componentCopy.get()) );
+  REQUIRE( componentCopy->getId() == 1 );
 }
 
 TEST_CASE( "DocString: a copy into another document outlives its source" )

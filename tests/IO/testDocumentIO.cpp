@@ -525,6 +525,36 @@ TEST_CASE( "Testing the XML save of a character XML cannot hold" )
 }
 
 /*
+  B: a string without a style was saved with the style "vesale", which the
+  document did not declare: loaded again, it had a style of that name,
+  without a font.
+*/
+TEST_CASE( "Testing the style saved for a string without one" )
+{
+  Doc::Document document;
+  auto *style = new Doc::DocStyle(QStringLiteral("default"), QStringLiteral("defaultFont"));
+  document.addStyle(style);
+  auto *p = new Doc::DocParagraph(&document);
+  auto *noStyle = new Doc::DocString(nullptr, &document);
+  noStyle->add(new Doc::DocCharacter(QStringLiteral("a"), 0, &document));
+  p->add(noStyle);
+  auto *styled = new Doc::DocString(style, &document);
+  styled->add(new Doc::DocCharacter(QStringLiteral("b"), 0, &document));
+  p->add(styled);
+  document.add(p);
+
+  const QString saved = toXml(&document);
+  INFO( saved.toStdString() );
+  REQUIRE_FALSE( saved.contains(QStringLiteral("vesale")) );
+  REQUIRE( saved.count(QStringLiteral("<string style=\"default\">")) == 2 );
+
+  Doc::Document *back = loadXml(QStringLiteral("tmp_doc_no_style.xml"), saved);
+  REQUIRE( back != nullptr );
+  REQUIRE( back->getStyles().size() == 1 );
+  delete back;
+}
+
+/*
   The saver wrote the name of each style as its font: the font of a style
   whose name differs from its font was lost on a round trip. The two
   successive saves of the round trip test above agreed, both wrong.

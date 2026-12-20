@@ -30,6 +30,7 @@
 #include "FontGenerator/Binarization.hpp"
 #include "FontGenerator/OCRDialog.hpp"
 #include "FontGenerator/OCRSettingsDialog.hpp"
+#include "FontGenerator/StructureDetection.hpp"
 #include "context/documentcontext.h"
 #include "models/doc/document.h"
 #include "Degradations/HoleDegradationDialog.hpp"
@@ -215,6 +216,57 @@ TEST_CASE("The Wolf-Jolion binarization of a flat image is white")
     Binarization::NiblackSauvolaWolfJolion(flat, out, version);
     REQUIRE(cv::countNonZero(out) == out.rows * out.cols);
   }
+}
+
+TEST_CASE("The binarizations of an image smaller than their window")
+{
+  //B: an image narrower than the window was read and written out of range
+  // (cf the ASan build); one shorter than it was already white
+  for (const cv::Size size : { cv::Size(1, 1), cv::Size(5, 200), cv::Size(39, 200),
+                               cv::Size(200, 5), cv::Size(40, 40), cv::Size(41, 41) }) {
+    INFO("size " << size.width << "x" << size.height);
+    cv::Mat img(size, CV_8UC1, cv::Scalar(200));
+    img.at<uchar>(0, 0) = 10;
+    for (auto version : { Binarization::NIBLACK, Binarization::SAUVOLA,
+                          Binarization::WOLFJOLION }) {
+      INFO("version " << version);
+      cv::Mat out;
+      Binarization::NiblackSauvolaWolfJolion(img, out, version);
+      REQUIRE(out.size() == img.size());
+      REQUIRE(out.type() == CV_8UC1);
+    }
+  }
+}
+
+TEST_CASE("StructureDetection::getWordBlocks finds every word")
+{
+  //B: the first word was skipped, and the lines of a part of an image
+  // were read cols bytes apart
+  //three words of four letter-like strokes each, drawn without a font
+  //(a CI runner may have none)
+  cv::Mat bin(100, 400, CV_8UC1, cv::Scalar(255));
+  for (int word = 0; word < 3; ++word) {
+    for (int letter = 0; letter < 4; ++letter) {
+      const int x0 = 20 + word * 120 + letter * 22;
+      bin(cv::Rect(x0, 35, 4, 30)).setTo(0);
+      bin(cv::Rect(x0, 35, 14, 4)).setTo(0);
+    }
+  }
+  const std::vector<cv::Rect> words = StructureDetection::getWordBlocks(bin);
+  REQUIRE(words.size() == 3);
+  REQUIRE(words.front().x < 60); //the first word
+
+  //the same text, as a part of a larger image
+  cv::Mat larger(300, 700, CV_8UC1, cv::Scalar(255));
+  bin.copyTo(larger(cv::Rect(150, 100, bin.cols, bin.rows)));
+  const cv::Mat part = larger(cv::Rect(150, 100, bin.cols, bin.rows));
+  REQUIRE_FALSE(part.isContinuous());
+  const std::vector<cv::Rect> partWords = StructureDetection::getWordBlocks(part);
+  REQUIRE(partWords.size() == words.size());
+  for (size_t i = 0; i < words.size(); ++i)
+    REQUIRE(partWords[i] == words[i]);
+
+  REQUIRE(StructureDetection::getWordBlocks(cv::Mat()).empty());
 }
 
 TEST_CASE("BlurFilterDialog gives a function its default coefficient")

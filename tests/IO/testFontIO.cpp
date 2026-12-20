@@ -623,6 +623,46 @@ TEST_CASE( "Testing the font saves keep the previous file on an error" )
 }
 
 /*
+  B: the lines of the font editor were written by parsing the file as XML:
+  every save to a binary font failed; and only the base and right lines
+  were written, rounded: the up and left ones were lost.
+*/
+TEST_CASE( "Testing saveBaseLineInformation in both formats" )
+{
+  const QString dir = QStringLiteral("tmp_fontlines_dir");
+  QDir().mkpath(dir);
+  for (const QString &name : {QStringLiteral("f.of"), QStringLiteral("f.bof")}) {
+    const QString filename = dir + QLatin1Char('/') + name;
+    INFO( filename.toStdString() );
+    {
+      std::unique_ptr<Models::Font> font(makeFont(QStringLiteral("a")));
+      REQUIRE( IOManager::FontFileManager::writeFont(font.get(), filename) );
+    }
+    REQUIRE( IOManager::FontFileManager::saveBaseLineInformation(
+               filename, 12.5, 87.25, -3.5, 91.75, QStringLiteral("a")) == 0 );
+    std::unique_ptr<Models::Font> back(IOManager::FontFileManager::readFont(filename));
+    REQUIRE( back != nullptr );
+    const Models::Character *ch = back->getCharacter(QStringLiteral("a"));
+    REQUIRE( ch != nullptr );
+    REQUIRE( ch->getUpLine() == 12.5 );
+    REQUIRE( ch->getBaseLine() == 87.25 );
+    REQUIRE( ch->getLeftLine() == -3.5 );
+    REQUIRE( ch->getRightLine() == 91.75 );
+    REQUIRE( ch->getCharacterDataCount() == 1 );
+
+    //a character the font does not have: an error, and the file unchanged
+    const QByteArray before = readAll(filename);
+    REQUIRE( IOManager::FontFileManager::saveBaseLineInformation(
+               filename, 1, 2, 3, 4, QStringLiteral("b")) == -1 );
+    REQUIRE( readAll(filename) == before );
+    QFile::remove(filename);
+  }
+  REQUIRE( IOManager::FontFileManager::saveBaseLineInformation(
+             dir + QStringLiteral("/missing.of"), 1, 2, 3, 4, QStringLiteral("a")) == -1 );
+  QDir(dir).removeRecursively();
+}
+
+/*
   A font of the name of one already loaded replaced it, and the one
   replaced was deleted: whatever held it, or one of its characters (the
   characters drawn in a document), was left dangling. It is refused, and

@@ -314,6 +314,30 @@ TEST_CASE( "Testing HoleDegradation border and corner sides" )
   a 4 channel image excepted). With a black hole, the default, nothing
   shows.
 */
+TEST_CASE( "Testing HoleDegradation with a colour out of [0, 255]" )
+{
+  //B: its components were converted to uchar as they were: undefined (cf
+  //the UBSan build); they are saturated (and cv::saturate_cast<uchar> gave
+  //0 for 1e12)
+  using namespace dc::HoleDegradation;
+  cv::Mat pattern(20, 20, CV_8UC1, cv::Scalar(255));
+  pattern(cv::Rect(5, 5, 10, 10)).setTo(0);
+  const cv::Scalar color(300, -20, 1e12, -1e12);
+  const int INSIDE = 100;
+
+  const cv::Mat img(20, 20, CV_8UC1, cv::Scalar(128));
+  const cv::Mat out = addHole(img, pattern, cv::Point(0, 0), 0, HoleType::CENTER, HoleSide::BORDER_TOP, color, cv::Mat(), 0, 0.f);
+  REQUIRE( countPixelsOfColor<uchar>(out, 255) == INSIDE );
+
+  const cv::Mat img3(20, 20, CV_8UC3, cv::Scalar(128, 128, 128));
+  const cv::Mat out3 = addHole(img3, pattern, cv::Point(0, 0), 0, HoleType::CENTER, HoleSide::BORDER_TOP, color, cv::Mat(), 0, 0.f);
+  REQUIRE( countPixelsOfColor<cv::Vec3b>(out3, cv::Vec3b(255, 0, 255)) == INSIDE );
+
+  const cv::Mat img4(20, 20, CV_8UC4, cv::Scalar(128, 128, 128, 128));
+  const cv::Mat out4 = addHole(img4, pattern, cv::Point(0, 0), 0, HoleType::CENTER, HoleSide::BORDER_TOP, color, cv::Mat(), 0, 0.f);
+  REQUIRE( countPixelsOfColor<cv::Vec4b>(out4, cv::Vec4b(255, 0, 255, 0)) == INSIDE );
+}
+
 TEST_CASE( "Testing HoleDegradation shadow border" )
 {
   using namespace dc::HoleDegradation;

@@ -47,8 +47,10 @@ public :
     setLength(1); // implemented method of Element
   }
 
+  //B: the copy had a null rectangle (cf DocCharacter::clone())
   DocComponent* clone() {
     DocComponent* dc = new DocComponent(_sls, _id, this->getDocument());
+    dc->_rectF = _rectF;
     return dc;
   }
 

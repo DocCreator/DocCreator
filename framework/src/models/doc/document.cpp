@@ -89,7 +89,13 @@ namespace Doc
   
     void Document::setCurrentPage(Page* p)
     {
-      _currentPage = p; //B: we can set a page that is not in _pages !!!
+      //B: a page that is not in _pages was accepted: removePages() and
+      // the destructor did not know it, and the blocks added to the
+      // document went to it
+      if (p != nullptr && ! _pages.contains(p)) {
+        return;
+      }
+      _currentPage = p;
     }
 
     Page* Document::currentPage()

@@ -58,6 +58,7 @@ namespace Doc
      * Remove all text blocks from page.
      *
      * It is client responsibility to delete the text blocks.
+     * If the current block is one of them, there is no current block then.
      */
     void removeTextBlocks();
 

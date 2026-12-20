@@ -131,7 +131,8 @@ namespace dc {
       }
       else {
 
-	const float incr = angle / (repeats+1);
+	//B: repeats+1 overflowed for INT_MAX (undefined)
+	const float incr = angle / (static_cast<float>(repeats) + 1.F);
 	float angle0 = incr;
 	
 	cv::Mat background = backgroundImg.clone();

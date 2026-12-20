@@ -187,7 +187,7 @@ FontEditorView::saveCharacter()
     const QString fontPath =
       Context::FontContext::instance()->fontPath(_chCenterFontName);
     const int result = IOManager::FontFileManager::saveBaseLineInformation(
-      fontPath, base, right, _ch->getCharacterValue());
+      fontPath, up, base, left, right, _ch->getCharacterValue());
     if (result != 0) {
       QMessageBox::warning(this,
                            tr("Error : unable to save the base lines"),

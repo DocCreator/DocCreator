@@ -18,42 +18,43 @@ namespace dc {
   namespace GradientDomainDegradation {
 
 /*
-  draw @a numToDraw indices in the range [rangeMin, rangeMax[
+  Deals the indices of [0, size[ in a random order, and deals them again,
+  in another order, once all have been dealt: each stain is inserted as
+  often as the others, give or take one.
 
-  Returns an empty vector for an empty range.
+  B: drawIndices() made the vector of all the indices to draw before the
+  first insertion: numStainsToInsert indices, whatever their number (a
+  huge one from Python tried to allocate it), and the size it reserved,
+  numToDraw + size - 1 rounded, could overflow.
  */
-static std::vector<size_t>
-drawIndices(RandomEngine &rng, size_t numToDraw, size_t rangeMin, size_t rangeMax)
+namespace {
+class IndexDeck
 {
-  std::vector<size_t> indices;
-  if (rangeMin >= rangeMax) {
-    return indices;
-  }
-
-  const size_t reserve = ((numToDraw + (rangeMax-rangeMin - 1)) / (rangeMax-rangeMin))*(rangeMax-rangeMin);
-  indices.reserve(reserve);
-  while (indices.size() != reserve) {
-    for (size_t i=rangeMin; i<rangeMax; ++i) {
-      indices.push_back(i);
+public:
+  IndexDeck(size_t size, RandomEngine &rng)
+    : _deck(size), _next(size), _rng(rng)
+  {
+    for (size_t i = 0; i < size; ++i) {
+      _deck[i] = i;
     }
   }
-  assert(indices.size() >= numToDraw);
-    
-  std::shuffle(indices.begin(), indices.end(), RandomBitGenerator(rng));
 
-  indices.resize(numToDraw);
-
-#ifndef NDEBUG
-  for (size_t i=0; i<indices.size(); ++i) {
-    if (! (indices[i]>= rangeMin && indices[i]< rangeMax))
-      std::cerr<<"ERROR: not in range ["<<rangeMin<<"; "<<rangeMax<<"[\n";
+  size_t next()
+  {
+    assert(!_deck.empty());
+    if (_next == _deck.size()) {
+      std::shuffle(_deck.begin(), _deck.end(), RandomBitGenerator(_rng));
+      _next = 0;
+    }
+    return _deck[_next++];
   }
-#endif //NDEBUG
 
-  assert(indices.size() == numToDraw);
-  
-  return indices;
-}
+private:
+  std::vector<size_t> _deck;
+  size_t _next;
+  RandomEngine &_rng;
+};
+} //namespace
 
 
 /*
@@ -279,9 +280,7 @@ degradation(const cv::Mat &img,
   //B: one generator for the whole degradation
   RandomEngine rng = makeRandomEngine(seed);
 
-  std::vector<size_t> indices =
-    drawIndices(rng, numStainsToInsert, 0, stainFiles.size());
-  assert(indices.size() == numStainsToInsert);
+  IndexDeck deck(stainFiles.size(), rng);
 
   //cv::seamlessClone() needs 3-channel image
   if (out.channels() == 1) {
@@ -301,10 +300,9 @@ degradation(const cv::Mat &img,
 			      || (insertType == InsertType::INSERT_AS_GRAY_IF_GRAY && isImgGray));
 
   
-  const size_t numIndices = indices.size();
-  for (size_t i=0; i<numIndices; ++i) {
+  for (size_t i=0; i<numStainsToInsert; ++i) {
 
-    const size_t ind = indices[i];
+    const size_t ind = deck.next();
     assert(ind < stainFiles.size());
     const std::string stainFilename = dc::makePath(stainDirName, stainFiles[ind]);
 

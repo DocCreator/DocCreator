@@ -30,9 +30,15 @@ public:
         setLength(1);
     }
 
-    DocCharacter* clone() { 
-      DocCharacter* c = new DocCharacter(_display, _id, this->getDocument()); 
-      return c; 
+    //B: the copies had a null rectangle: a string split, or pasted, lost
+    // the geometry of its characters, and was saved with zeros
+    DocCharacter* clone() { return cloneInto(this->getDocument()); }
+
+    //@return a copy of this character, of @a document
+    DocCharacter* cloneInto(Document* document) {
+      DocCharacter* c = new DocCharacter(_display, _id, document);
+      c->_rect = _rect;
+      return c;
     }
 
     QString getDisplay() const { return _display; }

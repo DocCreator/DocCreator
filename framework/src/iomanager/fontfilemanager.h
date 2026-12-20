@@ -32,11 +32,15 @@ public:
   [[nodiscard]] static bool fontToBinary(const Models::Font *font,
 				    const QString &filepath);
   /*
-    @return 0 on success, -1 when the font file cannot be read, parsed or
-    written back.
+    Set the four lines of @a character in the font file @a path (.of or
+    .bof).
+    @return 0 on success, -1 when the font file cannot be read, has no
+    @a character, or cannot be written back.
   */
   [[nodiscard]] static int saveBaseLineInformation(const QString &path,
+                                                   qreal up,
                                                    qreal base,
+                                                   qreal left,
                                                    qreal right,
                                                    const QString &character);
   static bool isBOFFile(const QString &filename);

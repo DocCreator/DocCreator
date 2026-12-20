@@ -286,7 +286,10 @@ Binarization::NiblackSauvolaWolfJolion(const cv::Mat &imOrig,
 
   output.create(imOrig.rows, imOrig.cols, CV_8UC1);
 
-  if (y_firstth > y_lastth) {
+  //B: an image narrower than the window was not caught: calcLocalStats()
+  // read the integral image past its last column, and wrote the maps past
+  // the image. As an image shorter than it, no threshold can be computed.
+  if (y_firstth > y_lastth || imOrig.cols < winx) {
     output = 255; //white everywhere
     return;
   }

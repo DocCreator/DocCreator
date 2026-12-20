@@ -52,6 +52,10 @@ namespace Doc
 	 */
         void removePages();
 	
+        /**
+           Make @a p, a page of this document, the current page, or no page
+           with nullptr. A page that is not in the document is ignored.
+        */
         void setCurrentPage(Page* p);
         /**
            @return the current page, or nullptr when the document has none:

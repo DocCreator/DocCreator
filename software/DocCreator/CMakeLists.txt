@@ -157,6 +157,17 @@ IF(BUILD_TESSERACT)
   IF(DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
     LIST(APPEND EXTERNAL_PLATFORM_ARGS "-DCMAKE_POLICY_DEFAULT_CMP0091=NEW")
   ENDIF()
+  #B: the sanitiser flags (cf SANITIZER in the root CMakeLists.txt) were not
+  # given either: with libc++, the std::vector code of an instrumented
+  # DocCreator and of an uninstrumented tesseract was merged, and
+  # AddressSanitizer reported overflows inside tesseract that were not
+  # (its container annotations need every user of a vector instrumented).
+  IF(SANITIZER_FLAGS)
+    STRING(REPLACE ";" " " _sanitizer_flags "${SANITIZER_FLAGS}")
+    FOREACH(_var CMAKE_C_FLAGS CMAKE_CXX_FLAGS CMAKE_EXE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
+      LIST(APPEND EXTERNAL_PLATFORM_ARGS "-D${_var}=${_sanitizer_flags}")
+    ENDFOREACH()
+  ENDIF()
 
   #static libraries, with -DBUILD_SHARED_LIBS=OFF (-DSTATIC=ON before 1.84)
   ExternalProject_Add(leptonica

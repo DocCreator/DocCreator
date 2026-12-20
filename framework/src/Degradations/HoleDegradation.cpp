@@ -264,6 +264,25 @@ namespace dc {
       }
     }
 
+    /*
+      @return @a v rounded, and clamped to [0, 255]; 0 for a NaN.
+      B: the components of the colour were converted to uchar as they
+      were: a value out of [0, 255], or a NaN, is undefined.
+      cv::saturate_cast<uchar>() is not enough: it rounds to an int first,
+      which overflows for a large value (1e12 gave 0).
+    */
+    static uchar
+    toUChar(double v)
+    {
+      if (!(v > 0.)) {
+        return 0;
+      }
+      if (v >= 255.) {
+        return 255;
+      }
+      return static_cast<uchar>(std::lround(v));
+    }
+
     static
     void
     fillHoleWithColor(cv::Mat &out,
@@ -274,20 +293,20 @@ namespace dc {
     {
       if (out.type() == CV_8UC1) {
 	fillHoleWithColor<uchar>(out, holePattern,
-				 color[0],
+				 toUChar(color[0]),
 				 shadowBorderWidth, shadowBorderIntensity,
 				 x0, y0, x1, y1, xOrigin, yOrigin);
       }
       else if (out.type() == CV_8UC3) {
 	//std::cerr<<"fillHoleWithColor<cv::Vec3b>() color="<<color[0]<<", "<<color[1]<<", "<<color[2]<<" x0="<<x0<<" y0="<<y0<<" x1="<<x1<<" y1="<<y1<<" xOr="<<xOrigin<<" yOr="<<yOrigin<<"\n";
 	fillHoleWithColor<cv::Vec3b>(out, holePattern,
-				     cv::Vec3b(color[0], color[1], color[2]),
+				     cv::Vec3b(toUChar(color[0]), toUChar(color[1]), toUChar(color[2])),
 				     shadowBorderWidth, shadowBorderIntensity,
 				     x0, y0, x1, y1, xOrigin, yOrigin);
       }
       else if (out.type() == CV_8UC4) {
 	fillHoleWithColor<cv::Vec4b>(out, holePattern,
-				     cv::Vec4b(color[0], color[1], color[2], color[3]),
+				     cv::Vec4b(toUChar(color[0]), toUChar(color[1]), toUChar(color[2]), toUChar(color[3])),
 				     shadowBorderWidth, shadowBorderIntensity,
 				     x0, y0, x1, y1, xOrigin, yOrigin);
       }
@@ -354,19 +373,19 @@ namespace dc {
     {
       if (out.type() == CV_8UC1) {
 	fillHoleWithImage<uchar>(out, holePattern, matBelow,
-				 color[0],
+				 toUChar(color[0]),
 				 shadowBorderWidth, shadowBorderIntensity,
 				 x0, y0, x1, y1, xOrigin, yOrigin);
       }
       else if (out.type() == CV_8UC3) {
 	fillHoleWithImage<cv::Vec3b>(out, holePattern, matBelow,
-				     cv::Vec3b(color[0], color[1], color[2]),
+				     cv::Vec3b(toUChar(color[0]), toUChar(color[1]), toUChar(color[2])),
 				     shadowBorderWidth, shadowBorderIntensity,
 				     x0, y0, x1, y1, xOrigin, yOrigin);
       }
       else if (out.type() == CV_8UC4) {
 	fillHoleWithImage<cv::Vec4b>(out, holePattern, matBelow,
-				     cv::Vec4b(color[0], color[1], color[2], color[3]),
+				     cv::Vec4b(toUChar(color[0]), toUChar(color[1]), toUChar(color[2]), toUChar(color[3])),
 				     shadowBorderWidth, shadowBorderIntensity,
 				     x0, y0, x1, y1, xOrigin, yOrigin);
       }

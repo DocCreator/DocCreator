@@ -812,6 +812,11 @@ namespace dc {
     }
   */
 
+  /*
+    @return the smallest width, in four directions, of the stroke of the
+    accepted component (cf m_mat_CCs) at the seed point @a sp; -1 if @a sp
+    is not in one.
+  */
   int
   GrayscaleCharsDegradationModel::getMinStrokeWidthAtASeedPoint(
 								const Seedpoint &sp,
@@ -1272,7 +1277,13 @@ namespace dc {
 	int angle = 0;
 	cv::Point A, B;
 	const int d_stroke_width_min = getMinStrokeWidthAtASeedPoint(sp, angle, A, B);
-	if (second_min > d_stroke_width_min)
+	//B: a seed of the foreground outside the accepted components (in one
+	// that was too small or too big, or a neighbour inside the enlarged
+	// box of an accepted one) has no stroke there: the width was -1, which
+	// became its b_cheval, a negative distance, and decided its type and
+	// size. Most of the foreground seeds of a small page were such. The
+	// distance to the edges is kept then.
+	if (d_stroke_width_min >= 0 && second_min > d_stroke_width_min)
        second_min = static_cast<float>(d_stroke_width_min);
 
 	//=========DEBUG================

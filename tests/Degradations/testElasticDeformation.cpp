@@ -366,6 +366,25 @@ TEST_CASE( "Testing ElasticDeformation refuses a sigma that is not positive" )
   the rectangles drifted from the image (3 pixels with these parameters,
   against 1 now).
 */
+TEST_CASE( "Testing ElasticDeformation::transform2 on tiny images" )
+{
+  //B: under 3 pixels, the three points of the affine transform were not
+  //all distinct: it was singular, and the image lost. Without any
+  //deformation, the image is unchanged.
+  for (const cv::Size size : { cv::Size(1, 1), cv::Size(2, 2), cv::Size(2, 7), cv::Size(7, 1) }) {
+    INFO( "size " << size.width << "x" << size.height );
+    cv::Mat img(size, CV_8UC1);
+    for (int i = 0; i < img.rows; ++i)
+      for (int j = 0; j < img.cols; ++j)
+        img.at<uchar>(i, j) = static_cast<uchar>(10 + 40 * i + 7 * j);
+    const cv::Mat out = dc::ElasticDeformation::transform2(img, 0.f, 0.08f, 0.f,
+							   dc::ElasticDeformation::BorderReplication::REPLICATE,
+							   dc::ElasticDeformation::Interpolation::BILINEAR, 7u);
+    REQUIRE( out.size() == img.size() );
+    REQUIRE( cv::norm(out, img, cv::NORM_INF) == 0 );
+  }
+}
+
 TEST_CASE( "Testing ElasticDeformation::transform2_rects follows the image" )
 {
   cv::Mat img(300, 400, CV_8UC1, cv::Scalar(255));

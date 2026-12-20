@@ -52,25 +52,35 @@ StructureDetection::getBlocks(const cv::Mat &distanceMap, int char_height)
 std::vector<cv::Rect>
 StructureDetection::getWordBlocks(const cv::Mat &img_bin)
 {
+  std::vector<cv::Rect> blocks;
+  //B: the lines were taken to be cols bytes apart, and the pixels one
+  // byte: a part of an image (whose lines are further apart), or an image
+  // of another type, was read wrongly
+  if (img_bin.empty() || img_bin.type() != CV_8UC1) {
+    return blocks;
+  }
+
   tesseract::TessBaseAPI tess;
 
   tess.InitForAnalysePage();
 
-  tess.SetImage(
-    (uchar *)img_bin.data, img_bin.cols, img_bin.rows, 1, img_bin.cols);
+  tess.SetImage(img_bin.data, img_bin.cols, img_bin.rows, 1,
+                static_cast<int>(img_bin.step));
 
   //B: the iterator was never deleted, and a null one (no layout) only
   // guarded by an assert
   tesseract::PageIterator *iter = tess.AnalyseLayout();
-  std::vector<cv::Rect> blocks;
   if (iter == nullptr) {
     return blocks;
   }
-  while (iter->Next(tesseract::RIL_WORD)) {
-    int left, top, right, bottom;
-
-    iter->BoundingBox(tesseract::RIL_WORD, &left, &top, &right, &bottom);
-    blocks.emplace_back(cv::Rect(left, top, right - left, bottom - top));
+  //B: Next() was called before the first word was read: it was skipped
+  if (!iter->Empty(tesseract::RIL_WORD)) {
+    do {
+      int left, top, right, bottom;
+      if (iter->BoundingBox(tesseract::RIL_WORD, &left, &top, &right, &bottom)) {
+        blocks.emplace_back(left, top, right - left, bottom - top);
+      }
+    } while (iter->Next(tesseract::RIL_WORD));
   }
   delete iter;
 

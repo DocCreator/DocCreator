@@ -583,6 +583,30 @@ XMLDocumentSaver::buildParagraph(Doc::DocParagraph *p, int id)
   }
 }
 
+/*
+  @return the name of the style of @a s; for a string without a style, the
+  current style of the document, or else its first style; or an empty
+  string if it has none.
+  B: a string without a style was written with the style "vesale" (or
+  "defaultStyle"), which <styles> did not declare: the loader made a style
+  of that name, without a font.
+*/
+static QString
+styleNameOf(Doc::DocString *s, Doc::Document *document)
+{
+  const Doc::DocStyle *style = s->getStyle();
+  if (style == nullptr && document != nullptr) {
+    style = document->getStyle();
+    if (style == nullptr) {
+      const QList<Doc::DocStyle *> styles = document->getStyles();
+      if (!styles.isEmpty()) {
+        style = styles.first();
+      }
+    }
+  }
+  return style != nullptr ? style->getName() : QString();
+}
+
 void
 XMLDocumentSaver::buildString(Doc::DocString *s, int id)
 {
@@ -590,10 +614,10 @@ XMLDocumentSaver::buildString(Doc::DocString *s, int id)
 
     _writer->writeStartElement(QStringLiteral("string"));
 
-    Doc::DocStyle *style = s->getStyle();
-    _writer->writeAttribute(QStringLiteral("style"),
-                            style != nullptr ? style->getName()
-                                             : QStringLiteral("vesale"));
+    const QString styleName = styleNameOf(s, _input);
+    if (!styleName.isEmpty()) {
+      _writer->writeAttribute(QStringLiteral("style"), styleName);
+    }
     //        if(style!=nullptr) {
 
     //            _writer->writeAttribute("style",style->getName());
@@ -607,10 +631,10 @@ XMLDocumentSaver::buildString(Doc::DocString *s, int id)
     _writer->writeStartElement(QStringLiteral("EoC"));
     _writer->writeAttribute(QStringLiteral("ID"), QString::number(id));
     _writer->writeAttribute(QStringLiteral("type"), QStringLiteral("string"));
-    Doc::DocStyle *style = s->getStyle();
-    _writer->writeAttribute(QStringLiteral("style"),
-                            style != nullptr ? style->getName()
-                                             : QStringLiteral("defaultStyle"));
+    const QString styleName = styleNameOf(s, _input);
+    if (!styleName.isEmpty()) {
+      _writer->writeAttribute(QStringLiteral("style"), styleName);
+    }
     buildMediaAttributeOfEOCs();
     buildAcquisitionAttributeOfEOCs();
     //    buildPositionOfEOCs();

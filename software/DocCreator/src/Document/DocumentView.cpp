@@ -123,25 +123,22 @@ void
 DocumentView::draw(bool complete)
 {
   Doc::Document *document = getElement();
-  if (document == nullptr) {
-    return;
+
+  //B: the text view was given the current block only when it was a text
+  // block: after a document switch, or with an image block current, it
+  // kept a pointer to the block of the previous document, deleted since,
+  // and still showed its text. It is given nullptr then, which
+  // TextView::draw() clears.
+  if (_textView != nullptr) {
+    Doc::DocTextBlock *tb = nullptr;
+    if (document != nullptr) {
+      tb = dynamic_cast<Doc::DocTextBlock *>(document->currentBlock());
+    }
+    _textView->drawElement(tb, complete);
   }
 
-  if (_textView != nullptr) {
-    Doc::Block *b = document->currentBlock();
-    Doc::DocTextBlock *tb = dynamic_cast<Doc::DocTextBlock *>(b);
-    if (tb != nullptr)
-      _textView->drawElement(tb, complete);
-
-    //B:impl:
-    //not sure if test should be here,
-    // or if ADocumentView<T>::drawElement() should be changed  ???
-    //Without this test, we pass nullptr to ADocumentView<T>::drawElement()
-    // and if a previous document (that do not exist anymore) was set for the
-    // view,
-    //we have _element that is not reset ADocumentView<T>::drawElement() and
-    // thus it is pointing to an invalid location when we call
-    // TextView::draw()...
+  if (document == nullptr) {
+    return;
   }
 
   if (_graphicView != nullptr) {

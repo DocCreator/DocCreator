@@ -6,10 +6,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
+#include <memory>
 
 #include <QDebug>
 #include <QDir>
-#include <QDomDocument>
 #include <QFile>
 #include <QSaveFile>
 #include <QImage>
@@ -378,80 +378,41 @@ FontFileManager::characterToXml(const Models::Character *character,
   writer.writeEndElement();
 }
 
-//TODO: better handling of errors. For now, we return -1 on error
+/*
+  B: the file was parsed as XML, so that every save of a binary font (.bof)
+  failed; and only the base and right lines were written, rounded to
+  integers: the up and left lines set in the editor were lost at the next
+  load. The font is read in its format, the four lines of the character set,
+  and the font written back in the same format (atomically, cf
+  fontToXml() and fontToBinary()).
+*/
 int
 FontFileManager::saveBaseLineInformation(const QString &path,
+                                         qreal up,
                                          qreal base,
+                                         qreal left,
                                          qreal right,
                                          const QString &character)
 {
-  QDomDocument doc(QStringLiteral("fontDocument"));
-  QFile file(path);
-
-  if (!file.open(QIODevice::ReadOnly)) {
+  const std::unique_ptr<Models::Font> font(readFont(path));
+  if (font == nullptr) {
     std::cerr << "Unable to load font: " << path.toStdString() << std::endl;
     return -1;
   }
-  // Parse file
-  if (!doc.setContent(&file)) {
-    std::cerr << "Unable to parse font:" << path.toStdString() << std::endl;
-    file.close();
+  Models::Character *ch = font->getEditableCharacter(character);
+  if (ch == nullptr) {
+    std::cerr << "No character " << character.toStdString() << " in font: "
+              << path.toStdString() << std::endl;
     return -1;
   }
-  file.close();
-  //QDomElement docElem = doc.documentElement(); //B:unused
-  QDomElement write_elem = doc.createElement(QStringLiteral("information")); //B:unused
-
-  QDomNodeList letters = doc.elementsByTagName(QStringLiteral("letter"));
-
-  if (letters.size() < 1) {
-    //       std::cout << "Cannot find letter" << endl;
+  ch->setAllBaseLines(up, base, left, right);
+  //the format of the file, whatever its extension (cf readFont())
+  const bool written = isBOFFile(path) ? fontToBinary(font.get(), path)
+                                       : fontToXml(font.get(), path);
+  if (!written) {
+    std::cerr << "Unable to write font: " << path.toStdString() << std::endl;
     return -1;
   }
-
-  for (int i = 0; i < letters.size(); ++i) {
-    if (letters.at(i).toElement().attribute(QStringLiteral("char"),
-                                            QLatin1String("")) == character) {
-      //change the baseline value
-      //std::cout << "avant" << letters.at(i).firstChildElement("anchor").elementsByTagName("baseLine").at(0).firstChild().nodeValue().toStdString()  << std::endl;
-      letters.at(i)
-        .firstChildElement(QStringLiteral("anchor"))
-        .elementsByTagName(QStringLiteral("baseLine"))
-        .at(0)
-        .firstChild()
-        .setNodeValue(QString::number(base, 'd', 0));
-      letters.at(i)
-        .firstChildElement(QStringLiteral("anchor"))
-        .elementsByTagName(QStringLiteral("rightLine"))
-        .at(0)
-        .firstChild()
-        .setNodeValue(QString::number(right, 'd', 0));
-      // std::cout << "aprs" <<
-      // letters.at(i).firstChildElement("anchor").elementsByTagName("baseLine").at(0).firstChild().nodeValue().toStdString()
-      // << std::endl;
-    }
-  }
-
-  //B: the font was truncated, then written: an error left it truncated.
-  // QSaveFile replaces it on commit() only.
-  QSaveFile outFile(path);
-  outFile.setDirectWriteFallback(true); //a directory where only the file is writable
-  if (!outFile.open(QIODevice::WriteOnly)) {
-    std::cerr << "Unable to re-open font XML file: " << path.toStdString()
-              << std::endl;
-    return -1;
-  }
-
-  const QByteArray xml = doc.toByteArray();
-  if (outFile.write(xml) != xml.size()) {
-    outFile.cancelWriting();
-  }
-  if (!outFile.commit()) {
-    std::cerr << "Unable to write font XML file: " << path.toStdString()
-              << std::endl;
-    return -1;
-  }
-
   return 0;
 }
 

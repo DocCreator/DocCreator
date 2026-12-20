@@ -43,7 +43,7 @@ namespace Doc
         }
         auto e = new DocString(style, document);
         for (DocCharacter* c : this->getElements())
-            e->add(new DocCharacter(c->getDisplay(), c->getId(), document));
+            e->add(c->cloneInto(document));
 
         return e;
     }
