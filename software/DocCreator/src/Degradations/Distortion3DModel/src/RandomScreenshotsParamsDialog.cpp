@@ -231,6 +231,10 @@ RandomScreenshotsParamsDialog::chooseDstDirectory()
     tr("Choose destination directory"),
     QString(),
     QFileDialog::ShowDirsOnly | QFileDialog::DontResolveSymlinks);
+  //B: a cancel (an empty result) cleared the field
+  if (dir.isEmpty()) {
+    return;
+  }
   m_dstDirectory->setText(dir);
 }
 

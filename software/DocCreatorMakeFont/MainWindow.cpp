@@ -633,6 +633,77 @@ getBaseLine(const QFontMetrics &fontMetrics, int height)
   return qBound(qreal(0), (fontMetrics.ascent() * 100) / (qreal)height, qreal(100));
 }
 
+/*
+  @return the character @a c of @a font, drawn, with its lines, or nullptr
+  if it has no width or no height. @a advance is set to its advance.
+
+  B: the image was the advance wide and the line high, and the glyph drawn
+  at its origin: what went out of it was cut, the left of a glyph with a
+  negative left bearing ('j', 'f' in italics), the right of an italic one
+  that goes over its advance, an accent above the ascent. The image now
+  covers the box of the advance and the bounding rectangle of the glyph;
+  the left and right lines are the origin and the advance in it, as a
+  percentage of its width, and the base line the baseline, so that the
+  characters are placed and spaced as the font does.
+*/
+static Models::Character *
+makeCharacter(const QFont &font,
+              const QFontMetrics &fontMetrics,
+              const QString &c,
+              bool updateLeftRight,
+              int &advance)
+{
+#if (QT_VERSION >= QT_VERSION_CHECK(5, 11, 0))
+  advance = fontMetrics.horizontalAdvance(c);
+#else
+  advance = fontMetrics.width(c);
+#endif
+  const QRect boundingRect = fontMetrics.boundingRect(c);
+  if (advance == 0)
+    advance = boundingRect.width();
+
+  //the box of the image, in the coordinates of the drawing: the origin of
+  //the character on the baseline at (0, 0), y downwards
+  int left = 0;
+  int right = advance;
+  int top = -fontMetrics.ascent();
+  int bottom = fontMetrics.height() - fontMetrics.ascent();
+  //(one more pixel around the bounding rectangle, which is in whole pixels:
+  //the antialiasing of its edges can go over it)
+  if (!boundingRect.isEmpty()) {
+    left = std::min(left, boundingRect.left() - 1);
+    right = std::max(right, boundingRect.left() + boundingRect.width() + 1);
+    top = std::min(top, boundingRect.top() - 1);
+    bottom = std::max(bottom, boundingRect.top() + boundingRect.height() + 1);
+  }
+  const int width = right - left;
+  const int height = bottom - top;
+  if (width <= 0 || height <= 0 || advance <= 0) {
+    return nullptr;
+  }
+
+  QImage img(width, height, QImage::Format_ARGB32);
+  img.fill(qRgba(255,255,255,0));
+  {
+    QPainter p(&img);
+    p.setFont(font);
+    p.setPen(QPen(Qt::black));
+    p.drawText(-left, -top, c);
+  }
+
+  const qreal upLine = 0;
+  const qreal baseLine = (-top * 100) / (qreal)height;
+  qreal leftLine = (-left * 100) / (qreal)width;
+  qreal rightLine = ((advance - left) * 100) / (qreal)width;
+  if (updateLeftRight) {
+    getLeftRight(img, leftLine, rightLine);
+  }
+
+  auto ch = new Models::Character(c, upLine, baseLine, leftLine, rightLine);
+  ch->add(new Models::CharacterData(img, 0));
+  return ch;
+}
+
 //@return the number of characters written to @a outputFilename, -1 if it
 // could not be written
 static
@@ -658,46 +729,13 @@ saveCharactersFromFont(const RangeVector &rv,
       const QString c = codePointToString(key);
 
       if (fontMetrics.inFontUcs4(static_cast<uint>(key))) {
-
-#if (QT_VERSION >= QT_VERSION_CHECK(5, 11, 0))
-	int width = fontMetrics.horizontalAdvance(c);
-#else
-	int width = fontMetrics.width(c);
-#endif
-	int height = fontMetrics.height();
-
-	const QRect boundingRect = fontMetrics.boundingRect(c);
-	if (width == 0)
-	  width = boundingRect.width();
-	if (height == 0)
-	  height = boundingRect.height();
-
-	if (width > 0 && height > 0) {
-
-	  QImage img(width, height, QImage::Format_ARGB32);
-	  img.fill(qRgba(255,255,255,0));
-	  QPainter p(&img);
-	  p.setFont(font);
-	  p.setPen(QPen(Qt::black));
-	  p.drawText(0, fontMetrics.ascent(), QString(c));
-
-	  qreal upLine = 0;
-	  qreal baseLine = getBaseLine(fontMetrics, height);
-	  qreal leftLine = 0;
-	  qreal rightLine = 100;
-	  if (updateLeftRight) {
-	    getLeftRight(img, leftLine, rightLine);
-	    //qDebug()<<"char="<<c<<" leftLine="<<leftLine<<" rightLine="<<rightLine<<"\n";
-	  }
-	  Models::CharacterData *chd = new Models::CharacterData(img, 0);
-
-	  Models::Character *ch = new Models::Character(QString(c),
-							upLine, baseLine, leftLine, rightLine);
-	  ch->add(chd);
+	int advance = 0;
+	Models::Character *ch =
+	  makeCharacter(font, fontMetrics, c, updateLeftRight, advance);
+	if (ch != nullptr) {
 	  docFont.addCharacter(ch);
-
-	  sumWidths += width;
-	  sumHeights += height;
+	  sumWidths += advance;
+	  sumHeights += fontMetrics.height();
 	  ++numChars;
 	}
       }
@@ -713,47 +751,14 @@ saveCharactersFromFont(const RangeVector &rv,
     if (fontMetrics.inFont(c)) {
       //TODO: take into account fontstyleStrategy ?
       //if (fontstyleStrategy() == QFont::NoFontMerging) {
-
-      #if (QT_VERSION >= QT_VERSION_CHECK(5, 11, 0))
-	int width = fontMetrics.horizontalAdvance(c);
-#else
-	int width = fontMetrics.width(c);
-#endif
-	int height = fontMetrics.height();
-
-	const QRect boundingRect = fontMetrics.boundingRect(c);
-	if (width == 0)
-	  width = boundingRect.width();
-	if (height == 0)
-	  height = boundingRect.height();
-
-	if (width > 0 && height > 0) {
-
-	  QImage img(width, height, QImage::Format_ARGB32);
-	  img.fill(qRgba(255,255,255,0));
-	  QPainter p(&img);
-	  p.setFont(font);
-	  p.setPen(QPen(Qt::black));
-	  p.drawText(0, fontMetrics.ascent(), QString(c));
-
-	  qreal upLine = 0;
-	  qreal baseLine = getBaseLine(fontMetrics, height);
-	  qreal leftLine = 0;
-	  qreal rightLine = 100;
-	  if (updateLeftRight) {
-	    getLeftRight(img, leftLine, rightLine);
-	    //qDebug()<<"char="<<c<<" leftLine="<<leftLine<<" rightLine="<<rightLine<<"\n";
-	  }
-	  Models::CharacterData *chd = new Models::CharacterData(img, 0);
-
-	  Models::Character *ch = new Models::Character(QString(c),
-							upLine, baseLine, leftLine, rightLine);
-	  ch->add(chd);
-	  docFont.addCharacter(ch);
-
-	  ++numChars;
-	  spaceAdded = true;
-	}
+      int advance = 0;
+      Models::Character *ch = makeCharacter(font, fontMetrics, QString(c),
+                                            updateLeftRight, advance);
+      if (ch != nullptr) {
+        docFont.addCharacter(ch);
+        ++numChars;
+        spaceAdded = true;
+      }
     }
     if (! spaceAdded) {
 

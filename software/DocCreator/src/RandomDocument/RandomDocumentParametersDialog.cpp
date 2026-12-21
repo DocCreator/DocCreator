@@ -187,6 +187,11 @@ RandomDocumentParametersDialog::chooseOutputFolderSlot()
 {
   QString folderPath =
     QFileDialog::getExistingDirectory(this, tr("OutPut Folder"));
+  //B: a cancel (an empty result) cleared the field and the parameter
+  // (here and in the two slots below)
+  if (folderPath.isEmpty()) {
+    return;
+  }
   _ui->outPutFolderLine->setText(folderPath);
   _params.outputFolderPath = folderPath;
 }
@@ -200,6 +205,9 @@ RandomDocumentParametersDialog::chooseFontsSlot()
                                   tr("Choose font files..."),
                                   dir,
                                   QStringLiteral("Xml Old font (*.of *.xml)"));
+  if (fontList.isEmpty()) {
+    return;
+  }
   _ui->fontListLine->setText(fontList.join(QStringLiteral(",")));
   _params.fontList = fontList;
 }
@@ -213,6 +221,9 @@ RandomDocumentParametersDialog::chooseTextsSlot()
                                   tr("Choose text files..."),
                                   dir,
                                   QStringLiteral("Text files (*.txt)"));
+  if (textList.isEmpty()) {
+    return;
+  }
   _ui->textLineEdit->setText(textList.join(QStringLiteral(",")));
   _params.textList = textList;
 }

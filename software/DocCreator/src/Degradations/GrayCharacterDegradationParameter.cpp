@@ -42,6 +42,10 @@ GrayCharacterDegradationParameter::chooseSaveFilename()
                                  tr("Save File"),
                                  QStringLiteral("degraded_image.png"),
                                  getWriteImageFilter());
+  //B: a cancel (an empty result) cleared the field
+  if (path.isEmpty()) {
+    return;
+  }
   ui->txtFilePath->setText(path);
 }
 

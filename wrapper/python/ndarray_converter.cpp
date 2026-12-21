@@ -329,12 +329,43 @@ bool NDArrayConverter::toMat(PyObject *o, Mat &m)
     return true;
 }
 
+/*
+  @return whether @a m is the whole of the numpy array @a o: same data,
+  shape and strides, and not a part or another view of it.
+*/
+static bool
+isWholeArray(const cv::Mat &m, PyObject *o)
+{
+    PyArrayObject *arr = (PyArrayObject *)o;
+    const int cn = m.channels();
+    const int nd = m.dims + (cn > 1 ? 1 : 0);
+    if (PyArray_DATA(arr) != (void *)m.data || PyArray_NDIM(arr) != nd ||
+        (size_t)PyArray_ITEMSIZE(arr) != m.elemSize1())
+        return false;
+    for (int i = 0; i < m.dims; ++i) {
+        if (PyArray_DIM(arr, i) != m.size[i] ||
+            (m.size[i] > 1 && (size_t)PyArray_STRIDE(arr, i) != m.step[i]))
+            return false;
+    }
+    return cn == 1 ||
+           (PyArray_DIM(arr, m.dims) == cn &&
+            (size_t)PyArray_STRIDE(arr, m.dims) == m.elemSize1());
+}
+
 PyObject* NDArrayConverter::toNDArray(const cv::Mat& m)
 {
     if( !m.data )
         Py_RETURN_NONE;
     Mat temp, *p = (Mat*)&m;
-    if(!p->u || p->allocator != &g_numpyAllocator)
+    /*
+      B: any Mat whose memory was a numpy array's gave back that array: a
+      part of it (a cv::Rect of an input image, or a row range), or another
+      view of its data (reshaped), came back as the whole array. The array
+      is given back only when the Mat is all of it; otherwise the Mat is
+      copied to a new one.
+    */
+    if(!p->u || p->allocator != &g_numpyAllocator ||
+       !isWholeArray(m, (PyObject*)p->u->userdata))
     {
         temp.allocator = &g_numpyAllocator;
         ERRWRAP2(m.copyTo(temp));

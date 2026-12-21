@@ -121,7 +121,11 @@ GradientDomainDegradationDialog::chooseSaveFilename()
                                  tr("Save File"),
                                  QStringLiteral("degraded_image.png"),
                                  getWriteImageFilter());
-  ui->lineEditOutput->setText(path); 
+  //B: a cancel (an empty result) cleared the field
+  if (path.isEmpty()) {
+    return;
+  }
+  ui->lineEditOutput->setText(path);
 }
 
 void

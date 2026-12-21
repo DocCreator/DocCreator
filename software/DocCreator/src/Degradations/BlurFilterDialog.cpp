@@ -7,6 +7,7 @@
 #include <opencv2/imgproc/imgproc.hpp>
 
 #include <QDir>
+#include <QFileInfo>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
@@ -258,12 +259,16 @@ BlurFilterDialog::exampleChosen()
   }
   _kernelSize = kernelSize;
 
+  //B: the slider and the combo box each blurred the image again, through
+  // their signals, as did the two calls below them: up to four times
   _method = dc::BlurFilter::Method::GAUSSIAN;
-  ui->kernelSizeSlider->setValue(_kernelSize);
-  ui->kernelSizeSlider->setSliderPosition(_kernelSize);
-  kernelSizeChanged(_kernelSize);
-  ui->methodComboBox->setCurrentIndex(static_cast<int>(_method));
-  updateBlurredImage();
+  {
+    const QSignalBlocker sliderBlocker(ui->kernelSizeSlider);
+    const QSignalBlocker methodBlocker(ui->methodComboBox);
+    ui->kernelSizeSlider->setValue(_kernelSize);
+    ui->methodComboBox->setCurrentIndex(static_cast<int>(_method));
+  }
+  kernelSizeChanged(_kernelSize); //blurs, and measures the fit
 }
 
 bool
@@ -319,33 +324,41 @@ BlurFilterDialog::savePattern()
                           defaultName,
                           &ok);
 
-  if (ok && !name.isEmpty()) {
-    QString savePath = QDir(path).absoluteFilePath(name);
-    if (!name.contains(QStringLiteral(".png")) &&
-        !name.contains(QStringLiteral(".jpg"))) {
-      savePath = savePath + ".png";
-    }
+  /*
+    B: a cancel was told by a critical box, as an error. And the file looked
+    for, before overwriting, was the name as typed, without the ".png"
+    then added: "foo" overwrote "foo.png" without a question.
+  */
+  if (!ok) {
+    return;
+  }
+  if (name.isEmpty()) {
+    QMessageBox::warning(
+      this, tr("Warning"), tr("No specified name, saving cancelled"));
+    return;
+  }
 
-    if (fileExists(path, name)) {
-      if (QMessageBox::question(
-            this,
-            tr("Are you sure ?"),
-            tr("The file %1 already exists, do you want to overwrite it ?")
-              .arg(name),
-            QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes) {
-        savePatternTo(savePath);
-      }
-      else {
-        savePattern();
-      }
+  QString savePath = QDir(path).absoluteFilePath(name);
+  if (!name.contains(QStringLiteral(".png")) &&
+      !name.contains(QStringLiteral(".jpg"))) {
+    savePath = savePath + ".png";
+  }
+
+  if (QFileInfo::exists(savePath)) {
+    if (QMessageBox::question(
+          this,
+          tr("Are you sure ?"),
+          tr("The file %1 already exists, do you want to overwrite it ?")
+            .arg(QFileInfo(savePath).fileName()),
+          QMessageBox::Yes | QMessageBox::No) == QMessageBox::Yes) {
+      savePatternTo(savePath);
     }
     else {
-      savePatternTo(savePath);
+      savePattern();
     }
   }
   else {
-    QMessageBox::critical(
-      this, tr("Warning"), tr("No specified name, saving cancelled"));
+    savePatternTo(savePath);
   }
 }
 
@@ -662,14 +675,27 @@ BlurFilterDialog::showAdvancedOptions()
 void
 BlurFilterDialog::kernelSizeChanged(int kernelSize)
 {
+  /*
+    B: an even size was set back on the slider with its signals on: this
+    slot ran again inside itself, and the image was blurred twice. And the
+    fit to the example was measured on the image blurred with the previous
+    size, before it was blurred again below. The image is blurred first,
+    once, and the fit measured on it.
+  */
   if (kernelSize % 2 == 1) {
     _kernelSize = kernelSize;
   }
   else {
     _kernelSize = kernelSize - 1;
   }
+  {
+    const QSignalBlocker blocker(ui->kernelSizeSlider);
+    ui->kernelSizeSlider->setValue(_kernelSize);
+  }
 
-  ui->kernelSizeSlider->setValue(_kernelSize);
+  if (!_originalImgSmall.isNull()) {
+    updateBlurredImage();
+  }
 
   if (ui->modeLabel->isVisible() &&
       _exampleChosen !=
@@ -696,10 +722,6 @@ BlurFilterDialog::kernelSizeChanged(int kernelSize)
     else {
       ui->fitLabel->setVisible(false);
     }
-  }
-
-  if (!_originalImgSmall.isNull()) {
-    updateBlurredImage();
   }
 }
 

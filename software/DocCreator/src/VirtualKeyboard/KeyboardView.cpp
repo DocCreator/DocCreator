@@ -256,16 +256,15 @@ KeyboardView::processControlButton(int key)
     return;
   }
 
-  //const int SIZE_TAB=5; //B:WARNING: SIZE_TAB also defined in documentcontroller.cpp
-
   switch (controlKey) {
     case Qt::Key_Return: //Enter
       _documentController->addParagraph();
       break;
     case Qt::Key_Tab: //Tab
-      //for(int i = 0; i < SIZE_TAB; ++i)
-      //_documentController->addCharacter(" ");
-      _documentController->addCharacter(QStringLiteral("\t"));
+      //B: the tab character was added as a character of the font, which has
+      // none: nothing was inserted. addString() makes it the spaces a tab
+      // of a text file is made of.
+      _documentController->addString(QStringLiteral("\t"));
       break;
     case Qt::Key_Delete: //Del
       _documentController->removeAfterCursor();

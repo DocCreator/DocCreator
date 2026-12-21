@@ -219,6 +219,28 @@ def test_the_seed_crosses_the_binding(name):
     assert not np.array_equal(first, other)
 
 
+def test_the_defaults_of_the_cpp_api():
+    #B: rotateFillInpaint2/3 documented backgroundImg as optional, None,
+    # and required it; gddDegradation and characterDegradation did not
+    # give the defaults of the C++ API
+    img = make_image(3)
+    assert dc.rotateFillInpaint2(img, 5.).shape == img.shape
+    assert dc.rotateFillInpaint3(img, 5.).shape == img.shape
+    assert dc.characterDegradation(img).shape == img.shape
+    assert np.array_equal(dc.characterDegradation(img, seed=SEED_A),
+                          dc.characterDegradation(img, 1, .33, .33, SEED_A))
+    assert np.array_equal(dc.gddDegradation(img, STAINS, seed=SEED_A),
+                          dc.gddDegradation(img, STAINS, 20, seed=SEED_A))
+
+
+def test_a_hole_side_prints_both_its_names():
+    #B: a border and a corner share each value, and a corner printed as
+    # the border of its value
+    assert str(dc.HoleSide.CORNER_TOPRIGHT) == "HoleSide.BORDER_RIGHT/CORNER_TOPRIGHT"
+    assert repr(dc.HoleSide.CORNER_BOTTOMLEFT) == "<HoleSide.BORDER_LEFT/CORNER_BOTTOMLEFT: 3>"
+    assert dc.HoleSide.BORDER_TOP == dc.HoleSide.CORNER_TOPLEFT
+
+
 def test_no_seed_is_accepted():
     #the seed is optional, and None means a non reproducible one
     img = make_image(3)

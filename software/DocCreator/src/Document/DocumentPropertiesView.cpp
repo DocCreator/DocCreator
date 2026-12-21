@@ -17,7 +17,10 @@ DocumentPropertiesView::DocumentPropertiesView(DocumentController *controller,
 {
   assert(_controller);
 
-  _intValidator = new QIntValidator(this);
+  //B: any integer was accepted for the margins, and anything at all for
+  // the line spacing ("abc" was 0, and negative values were set). They are
+  // positive or zero.
+  _intValidator = new QIntValidator(0, 1000000, this);
   //B: a page of at least one pixel
   auto pageSizeValidator = new QIntValidator(1, 1000000, this);
 
@@ -41,6 +44,7 @@ DocumentPropertiesView::DocumentPropertiesView(DocumentController *controller,
   QLabel *lineSpacingL = new QLabel(tr("&Line spacing:"), this);
   _lineSpacingLineEdit = new QLineEdit(
     QString::number(_controller->getParagraphLineSpacing()), this);
+  _lineSpacingLineEdit->setValidator(_intValidator);
   lineSpacingL->setBuddy(_lineSpacingLineEdit);
   connect(_lineSpacingLineEdit,
           SIGNAL(returnPressed()),
@@ -193,39 +197,72 @@ DocumentPropertiesView::changePageHeight()
   }
 }
 
+/*
+  @return whether @a edit holds a value its validator accepts, which is
+  then put in @a value.
+
+  B: the fields set their value on every focus out (editingFinished()),
+  and twice on Return (returnPressed() too): the document was marked
+  modified each time, changed or not. And with no block or paragraph,
+  they show -1, which was then set once there was one. A value is now set
+  only if it is valid and differs from the current one.
+*/
+static bool
+validValue(const QLineEdit *edit, int &value)
+{
+  bool ok = false;
+  value = edit->text().toInt(&ok);
+  return ok && edit->hasAcceptableInput();
+}
+
 void
 DocumentPropertiesView::changeLineSpacing()
 {
-  QString lineSpacingStr = _lineSpacingLineEdit->text();
-  _controller->setParagraphLineSpacing(lineSpacingStr.toInt());
+  int value = 0;
+  if (validValue(_lineSpacingLineEdit, value) &&
+      value != _controller->getParagraphLineSpacing()) {
+    _controller->setParagraphLineSpacing(value);
+  }
 }
 
 void
 DocumentPropertiesView::changeMarginTop()
 {
-  QString marginTopStr = _marginTopLineEdit->text();
-  _controller->setBlockMarginTop(marginTopStr.toInt());
+  int value = 0;
+  if (validValue(_marginTopLineEdit, value) &&
+      value != _controller->getBlockMarginTop()) {
+    _controller->setBlockMarginTop(value);
+  }
 }
 
 void
 DocumentPropertiesView::changeMarginBottom()
 {
-  QString marginBottomStr = _marginBottomLineEdit->text();
-  _controller->setBlockMarginBottom(marginBottomStr.toInt());
+  int value = 0;
+  if (validValue(_marginBottomLineEdit, value) &&
+      value != _controller->getBlockMarginBottom()) {
+    _controller->setBlockMarginBottom(value);
+  }
 }
 
 void
 DocumentPropertiesView::changeMarginLeft()
 {
-  QString marginLeftStr = _marginLeftLineEdit->text();
-  _controller->setBlockMarginLeft(marginLeftStr.toInt());
+  int value = 0;
+  if (validValue(_marginLeftLineEdit, value) &&
+      value != _controller->getBlockMarginLeft()) {
+    _controller->setBlockMarginLeft(value);
+  }
 }
 
 void
 DocumentPropertiesView::changeMarginRight()
 {
-  QString marginRightStr = _marginRightLineEdit->text();
-  _controller->setBlockMarginRight(marginRightStr.toInt());
+  int value = 0;
+  if (validValue(_marginRightLineEdit, value) &&
+      value != _controller->getBlockMarginRight()) {
+    _controller->setBlockMarginRight(value);
+  }
 }
 
 void

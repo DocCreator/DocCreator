@@ -13,11 +13,15 @@
 #include <QTimer>
 
 #include <cmath>
+#include <functional>
 
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QPointer>
 #include <QLabel>
 #include <QKeyEvent>
 #include <QLineEdit>
@@ -27,11 +31,13 @@
 #include "Assistant.hpp"
 #include "Degradations/BleedThroughQ.hpp"
 #include "Degradations/BlurFilterDialog.hpp"
+#include "Degradations/BlurFilterQ.hpp"
 #include "Degradations/Distortion3DModel/src/GLWidget.hpp"
 #include "Degradations/Distortion3DModel/src/MeshWindow.hpp"
 #include "Degradations/Distortion3DModel/src/RandomScreenshotsParamsDialog.hpp"
 #include "Degradations/GradientDomainDegradationDialog.hpp"
 #include "Document/DocumentController.hpp"
+#include "Document/DocumentPropertiesView.hpp"
 #include "Document/DocumentToXMLExporter.hpp"
 #include "Document/DocumentView.hpp"
 #include "Document/GraphicView.hpp"
@@ -43,7 +49,12 @@
 #include "models/doc/document.h"
 #include "models/doc/docstyle.h"
 #include "models/doc/page.h"
+#include "models/doc/docparagraph.h"
+#include "models/doc/docstring.h"
+#include "models/doc/doccharacter.h"
 #include "models/font.h"
+#include "VirtualKeyboard/ControlButtonView.hpp"
+#include "VirtualKeyboard/KeyboardView.hpp"
 #include "Degradations/HoleDegradationDialog.hpp"
 #include "Degradations/HoleDegradationQ.hpp"
 #include "FontEditor/FontEditorController.hpp"
@@ -166,11 +177,8 @@ TEST_CASE("BlurFilterDialog with blur examples that cannot be read")
   }
 
   //deletes the settings before the directory: deleted after it, they
-
   //would make it again, to be written there
-
   QObject settingsOwner;
-
   Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")), &settingsOwner);
   Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigBlurImagesFolderKey,
                                   dir.path());
@@ -251,6 +259,87 @@ TEST_CASE("A change of font gives the text block a style of the document")
       ++numStyles;
   }
   REQUIRE(numStyles == 1);
+}
+
+TEST_CASE("Tab on the virtual keyboard inserts spaces")
+{
+  //B: the tab character was added as a character of the font, which has
+  // none: nothing was inserted
+  Doc::Document doc;
+  doc.add(new Doc::Page(&doc));
+  DocumentController controller(&doc);
+  DocumentView view(&controller);
+  GraphicView graphic(&controller, &view);
+  view.setGraphicView(&graphic);
+  controller.addTextBlock(10, 10, 200, 50);
+
+  Context::FontContext *fonts = Context::FontContext::instance();
+  REQUIRE(fonts->getCurrentFont() == nullptr);
+  auto font = new Models::Font(QStringLiteral("keyboardFont"));
+  font->addCharacter(QStringLiteral(" "), new Models::CharacterData(makeImage(6, 10), 0));
+  REQUIRE(fonts->addFont(font));
+  fonts->setCurrentFont(QStringLiteral("keyboardFont"));
+
+  KeyboardView keyboard;
+  keyboard.setDocumentController(&controller);
+  keyboard.addControlButton(Qt::Key_Tab, new ControlButtonView(&keyboard, Qt::Key_Tab));
+  keyboard.processControlButton(Qt::Key_Tab);
+
+  QString text;
+  for (Doc::DocParagraph *paragraph : doc.currentPage()->getTextBlocks().first()->getParagraphs())
+    for (Doc::DocString *string : paragraph->getStrings())
+      for (Doc::DocCharacter *character : string->getCharacters())
+        text += character->getDisplay();
+  fonts->clear();
+  REQUIRE(!text.isEmpty());
+  REQUIRE(text.trimmed().isEmpty());
+}
+
+TEST_CASE("The properties panel sets only valid values that change")
+{
+  //B: every focus out set the value, and marked the document modified,
+  // changed or not; the line spacing took any text, and -1, shown without
+  // a block, was set once there was one
+  Doc::Document doc;
+  doc.add(new Doc::Page(&doc));
+  DocumentController controller(&doc);
+  DocumentView view(&controller);
+  GraphicView graphic(&controller, &view);
+  view.setGraphicView(&graphic);
+  controller.addTextBlock(10, 10, 200, 50);
+  controller.setBlockMarginTop(5);
+
+  DocumentPropertiesView properties(&controller);
+  properties.update();
+  //in the order of their construction: page width and height, line
+  //spacing, then the margins
+  const QList<QLineEdit *> edits = properties.findChildren<QLineEdit *>();
+  REQUIRE(edits.size() == 7);
+  QLineEdit *lineSpacing = edits.at(2);
+  QLineEdit *marginTop = edits.at(3);
+  REQUIRE(marginTop->text() == QLatin1String("5"));
+
+  Context::DocumentContext *context = Context::DocumentContext::instance();
+  context->setModified(false);
+  emit marginTop->editingFinished();
+  emit marginTop->returnPressed();
+  REQUIRE_FALSE(context->modified());
+
+  marginTop->setText(QStringLiteral("12"));
+  emit marginTop->editingFinished();
+  REQUIRE(controller.getBlockMarginTop() == 12);
+  REQUIRE(context->modified());
+
+  context->setModified(false);
+  for (const char *invalid : { "-1", "abc", "" }) {
+    INFO(invalid);
+    marginTop->setText(QLatin1String(invalid));
+    emit marginTop->editingFinished();
+    REQUIRE(controller.getBlockMarginTop() == 12);
+    lineSpacing->setText(QLatin1String(invalid));
+    REQUIRE_FALSE(lineSpacing->hasAcceptableInput());
+  }
+  REQUIRE_FALSE(context->modified());
 }
 
 TEST_CASE("The wizard opens without a box, and without the ground truth folder")
@@ -543,6 +632,195 @@ TEST_CASE("BlurFilterDialog gives a function its default coefficient")
   REQUIRE(dialog.getCoeff() == 250.f);
   function->setCurrentIndex(static_cast<int>(dc::BlurFilter::Function::ELLIPSE));
   REQUIRE(dialog.getCoeff() == 0.f);
+}
+
+TEST_CASE("BlurFilterDialog measures the fit to the example on the image shown")
+{
+  //B: the fit was measured on the image blurred with the previous kernel
+  // size, before the image was blurred with the new one
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  QDir root(dir.path());
+  REQUIRE(root.mkdir(QStringLiteral("blurExamples")));
+  REQUIRE(root.mkdir(QStringLiteral("blurPatterns")));
+  //noise: all the frequencies, which the blur takes away
+  QImage original(400, 400, QImage::Format_RGB32);
+  uint32_t state = 12345;
+  for (int y = 0; y < original.height(); ++y)
+    for (int x = 0; x < original.width(); ++x) {
+      state = state * 1664525u + 1013904223u;
+      const int v = static_cast<int>(state >> 24);
+      original.setPixel(x, y, qRgb(v, v, v));
+    }
+  const QImage example =
+    dc::BlurFilter::blur(original, dc::BlurFilter::Method::GAUSSIAN, 9);
+  //the dialog starts on the second example
+  for (const char *name : { "e1.png", "e2.png" }) {
+    REQUIRE(example.save(root.filePath(QStringLiteral("blurExamples/") + QLatin1String(name))));
+  }
+  //deletes the settings before the directory: deleted after it, they
+  //would make it again, to be written there
+  QObject settingsOwner;
+  Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")), &settingsOwner);
+  Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigBlurImagesFolderKey,
+                                  dir.path());
+
+  BlurFilterDialog dialog;
+  dialog.setOriginalImage(original);
+  dialog.show();
+  REQUIRE(QMetaObject::invokeMethod(&dialog, "advancedOptionsClicked"));
+  auto chooseExample = dialog.findChild<QPushButton *>(QStringLiteral("exampleButton"));
+  auto slider = dialog.findChild<QSlider *>(QStringLiteral("kernelSizeSlider"));
+  auto fitLabel = dialog.findChild<QLabel *>(QStringLiteral("fitLabel"));
+  REQUIRE(chooseExample != nullptr);
+  REQUIRE(slider != nullptr);
+  REQUIRE(fitLabel != nullptr);
+  chooseExample->click();
+  REQUIRE(dialog.getMode() == dc::BlurFilter::Mode::COMPLETE);
+
+  const float exampleRadius = dc::BlurFilter::getRadiusFourier(example);
+  bool someFit = false;
+  bool someNot = false;
+  for (const int size : { 1, 9, 25, 9, 1, 9 }) {
+    INFO("kernel size " << size);
+    slider->setValue(size);
+    REQUIRE(dialog.getKernelSize() == size);
+    const float radius = dc::BlurFilter::getRadiusFourier(
+      dc::BlurFilter::blur(original, dialog.getMethod(), size));
+    const bool fits = radius > exampleRadius - dc::BlurFilter::INTERVAL_FOURIER &&
+                      radius < exampleRadius + dc::BlurFilter::INTERVAL_FOURIER;
+    (fits ? someFit : someNot) = true;
+    REQUIRE(fitLabel->isVisible() == fits);
+  }
+  //(else the test would not tell one image from the other)
+  REQUIRE(someFit);
+  REQUIRE(someNot);
+
+  //an even size is set back to the odd one below it
+  slider->setValue(8);
+  REQUIRE(dialog.getKernelSize() == 7);
+  REQUIRE(slider->value() == 7);
+}
+
+namespace {
+
+  //rejects @a w if it is a dialog, closes it otherwise
+  void
+  dismiss(QWidget *w)
+  {
+    if (auto dialog = qobject_cast<QDialog *>(w))
+      dialog->reject();
+    else
+      w->close();
+  }
+
+  /*
+    Answers the modal dialogs opened while it exists, in order, with
+    @a answers: each is called with the dialog, and returns whether it
+    handled it. The dialogs seen are listed in seen (their class names).
+  */
+  class ModalAnswerer
+  {
+  public:
+    explicit ModalAnswerer(QList<std::function<void(QWidget *)>> answers)
+      : _answers(std::move(answers))
+    {
+      QObject::connect(&_timer, &QTimer::timeout, [this] {
+        QWidget *modal = QApplication::activeModalWidget();
+        if (modal == nullptr || modal == _last)
+          return;
+        _last = modal;
+        seen << QString::fromLatin1(modal->metaObject()->className());
+        if (!_answers.isEmpty())
+          _answers.takeFirst()(modal);
+        else
+          dismiss(modal);
+      });
+      _timer.start(10);
+    }
+    QStringList seen;
+
+  private:
+    QList<std::function<void(QWidget *)>> _answers;
+    QTimer _timer;
+    QPointer<QWidget> _last;
+  };
+
+} //namespace
+
+TEST_CASE("BlurFilterDialog asks before overwriting a pattern and says nothing on a cancel")
+{
+  //B: the existing file looked for was the name typed, without the ".png"
+  // added: "foo" overwrote foo.png without a question. And a cancel showed
+  // a critical box
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  QDir root(dir.path());
+  REQUIRE(root.mkdir(QStringLiteral("blurExamples")));
+  REQUIRE(root.mkdir(QStringLiteral("blurPatterns")));
+  QImage existing(20, 20, QImage::Format_RGB32);
+  existing.fill(qRgb(1, 2, 3));
+  const QString fooPath = root.filePath(QStringLiteral("blurPatterns/foo.png"));
+  REQUIRE(existing.save(fooPath));
+  //deletes the settings before the directory: deleted after it, they
+  //would make it again, to be written there
+  QObject settingsOwner;
+  Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")), &settingsOwner);
+  Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigBlurImagesFolderKey,
+                                  dir.path());
+
+  BlurFilterDialog dialog;
+  dialog.setOriginalImage(makeImage(300, 300));
+  auto save = dialog.findChild<QPushButton *>(QStringLiteral("saveButton"));
+  REQUIRE(save != nullptr);
+  {
+    ModalAnswerer answerer({
+      //(no REQUIRE here: these run from a timer, inside Qt, which an
+      //exception would go through; the dialogs seen are checked below)
+      [](QWidget *w) { //the name
+        if (auto input = qobject_cast<QInputDialog *>(w)) {
+          input->setTextValue(QStringLiteral("foo"));
+          input->accept();
+        }
+        else {
+          dismiss(w);
+        }
+      },
+      [](QWidget *w) { //"overwrite ?": no
+        if (auto box = qobject_cast<QMessageBox *>(w)) {
+          box->button(QMessageBox::No)->click();
+        }
+        else {
+          dismiss(w);
+        }
+      },
+      [](QWidget *w) { //the name, again: cancelled
+        dismiss(w);
+      },
+    });
+    save->click();
+    REQUIRE(answerer.seen == QStringList({ QStringLiteral("QInputDialog"),
+                                           QStringLiteral("QMessageBox"),
+                                           QStringLiteral("QInputDialog") }));
+  }
+  REQUIRE(QImage(fooPath).pixel(5, 5) == qRgb(1, 2, 3));
+}
+
+TEST_CASE("A cancelled file dialog leaves its field as it was")
+{
+  //B: the empty name a cancel gives was put in the field
+  GradientDomainDegradationDialog dialog;
+  auto output = dialog.findChild<QLineEdit *>(QStringLiteral("lineEditOutput"));
+  auto choose = dialog.findChild<QPushButton *>(QStringLiteral("pushButtonOutput"));
+  REQUIRE(output != nullptr);
+  REQUIRE(choose != nullptr);
+  output->setText(QStringLiteral("/somewhere/out.png"));
+  {
+    ModalAnswerer answerer({ [](QWidget *w) { dismiss(w); } });
+    choose->click();
+    REQUIRE(answerer.seen.size() == 1);
+  }
+  REQUIRE(output->text() == QLatin1String("/somewhere/out.png"));
 }
 
 TEST_CASE("BlurFilterDialog keeps the pattern chosen")

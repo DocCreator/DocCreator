@@ -32,6 +32,18 @@ namespace py = pybind11;
 using releaseGIL = py::call_guard<py::gil_scoped_release>;
 
 
+//the two names of @a side, a border and a corner, cf. HoleSide
+static std::string
+holeSideNames(dc::HoleDegradation::HoleSide side)
+{
+  static const char *const names[4] = { "BORDER_TOP/CORNER_TOPLEFT",
+                                        "BORDER_RIGHT/CORNER_TOPRIGHT",
+                                        "BORDER_BOTTOM/CORNER_BOTTOMRIGHT",
+                                        "BORDER_LEFT/CORNER_BOTTOMLEFT" };
+  const int i = static_cast<int>(side);
+  return (i >= 0 && i < 4) ? names[i] : std::to_string(i);
+}
+
 PYBIND11_MODULE(DocCreatorPy, m) {
 
   //B: the result was ignored: without NumPy, the module was imported, and
@@ -495,8 +507,8 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 		Image to degrade.
 	stainImageDir : str
 		Directory of the stain images.
-	numStainsToInsert : int
-		Number of stain images to insert.
+	numStainsToInsert : int, optional
+		Number of stain images to insert, 20 by default.
 	insertType : DocCreatorPy.GDDInsertion
 		Whether the stain images are converted to gray.
 	doRotations : bool
@@ -520,7 +532,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	)pbdoc",
  	py::arg("img"),
 	py::arg("stainImageDir"),
-	py::arg("numStainsToInsert"),
+	py::arg("numStainsToInsert") = 20, //B: the default of the C++ API was not given
 	py::arg("insertType") = dc::GradientDomainDegradation::InsertType::INSERT_AS_GRAY_IF_GRAY,
 	py::arg("doRotations") = true,
 	py::arg("seed") = py::none());
@@ -598,15 +610,15 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	----------
 	img : ndarray
 		Image to degrade.
-	level : int
-		Scale factor, typically in [0; 10]. The number of
+	level : int, optional
+		Scale factor, typically in [0; 10], 1 by default. The number of
 		degradation spots is proportional to the number of
 		connected components of the image and to level: the higher
 		the level, the more spots. 0 gives none.
-	indepentSpotsRatio : float
-		Ratio of independent spots, in [0; 1].
-	overlappingSpotsRatio : float
-		Ratio of overlapping spots, in [0; 1].
+	indepentSpotsRatio : float, optional
+		Ratio of independent spots, in [0; 1], 0.33 by default.
+	overlappingSpotsRatio : float, optional
+		Ratio of overlapping spots, in [0; 1], 0.33 by default.
 	seed : int, optional
 		Seed of the random generator. If None, a non-reproducible
 		seed is used. Two calls with the same seed and the same
@@ -618,9 +630,10 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 		The degraded image, of the dtype and shape of img.
 
 	)pbdoc",
-	py::arg("img"), py::arg("level"),
-	py::arg("indepentSpotsRatio"),
-	py::arg("overlappingSpotsRatio"),
+	//B: the defaults of the C++ API were not given
+	py::arg("img"), py::arg("level") = 1,
+	py::arg("indepentSpotsRatio") = 0.33f,
+	py::arg("overlappingSpotsRatio") = 0.33f,
 	py::arg("seed") = py::none());
 
   
@@ -639,7 +652,20 @@ PYBIND11_MODULE(DocCreatorPy, m) {
     .value("CORNER_TOPLEFT", dc::HoleDegradation::HoleSide::CORNER_TOPLEFT, "top left corner")
     .value("CORNER_TOPRIGHT", dc::HoleDegradation::HoleSide::CORNER_TOPRIGHT, "top right corner")
     .value("CORNER_BOTTOMRIGHT", dc::HoleDegradation::HoleSide::CORNER_BOTTOMRIGHT, "bottom right corner")
-    .value("CORNER_BOTTOMLEFT", dc::HoleDegradation::HoleSide::CORNER_BOTTOMLEFT, "bottom left corner");
+    .value("CORNER_BOTTOMLEFT", dc::HoleDegradation::HoleSide::CORNER_BOTTOMLEFT, "bottom left corner")
+    /*
+      B: a border and a corner share each value, read with the HoleType:
+      a value printed as its first name, and every corner was printed as
+      a border (HoleSide.CORNER_TOPLEFT as HoleSide.BORDER_TOP). Both names
+      are printed.
+    */
+    .def("__str__", [](dc::HoleDegradation::HoleSide side) {
+      return "HoleSide." + holeSideNames(side);
+    }, py::prepend())
+    .def("__repr__", [](dc::HoleDegradation::HoleSide side) {
+      return "<HoleSide." + holeSideNames(side) + ": " +
+             std::to_string(static_cast<int>(side)) + ">";
+    }, py::prepend()); //before the overloads of py::enum_, which take any object
 
   m.def("addHole", &dc::HoleDegradation::addHole, releaseGIL(), R"pbdoc(
 	Add a hole to an image, at a given position.
@@ -1136,7 +1162,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	angle : float
 		Rotation angle, in degrees. Positive values rotate
 		counter-clockwise, around the center of the image.
-	backgroundImg : ndarray
+	backgroundImg : ndarray, optional
 		Background image used for the inpainting. If None, the
 		background is extracted from img.
 
@@ -1147,7 +1173,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
 	)pbdoc",
 	py::arg("img"), py::arg("angle"),
-	py::arg("backgroundImg"));
+	py::arg("backgroundImg") = cv::Mat()); //B: documented as optional (None), it was required
    
    m.def("rotateFillInpaint3",
 	&dc::RotationDegradation::rotateFillInpaint3, releaseGIL(), R"pbdoc(
@@ -1169,7 +1195,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 	angle : float
 		Rotation angle, in degrees. Positive values rotate
 		counter-clockwise, around the center of the image.
-	backgroundImg : ndarray
+	backgroundImg : ndarray, optional
 		Background image used for the inpainting. If None, the
 		background is extracted from img.
 
@@ -1180,7 +1206,7 @@ PYBIND11_MODULE(DocCreatorPy, m) {
 
 	)pbdoc",
 	py::arg("img"), py::arg("angle"),
-	py::arg("backgroundImg"));
+	py::arg("backgroundImg") = cv::Mat()); //B: documented as optional (None), it was required
    
    //--------------
 
