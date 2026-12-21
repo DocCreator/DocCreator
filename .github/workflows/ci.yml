@@ -38,6 +38,7 @@ jobs:
               -DBUILD_ONLY_DEGRADATIONS=ON
               -DBUILD_OTHER_PROGS=ON
               -DBUILD_PYTHON_WRAPPER=ON
+              -DPYTHON_TESTS_REQUIRED=ON
 
           # BUILD_OTHER_PROGS: the 3D step of DocCreatorDegradator is only
           # built with OSMesa. BUILD_PYTHON_WRAPPER: the python tests of
@@ -51,6 +52,7 @@ jobs:
               -DBUILD_WITH_OSMESA=ON
               -DBUILD_OTHER_PROGS=ON
               -DBUILD_PYTHON_WRAPPER=ON
+              -DPYTHON_TESTS_REQUIRED=ON
 
           # tests/Degradations/testConcurrency.cpp calls every degradation
           # from eight threads at once: it was written for this job.
@@ -120,6 +122,7 @@ jobs:
               -DCMAKE_BUILD_TYPE=Debug
               -DBUILD_OTHER_PROGS=ON
               -DBUILD_PYTHON_WRAPPER=ON
+              -DPYTHON_TESTS_REQUIRED=ON
               -DENABLE_COVERAGE=ON
 
     env:
@@ -163,7 +166,7 @@ jobs:
 
       - name: Test
         if: ${{ !matrix.coverage }}
-        run: ctest --test-dir build --output-on-failure --parallel 4
+        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel 4
 
       - name: Check that only Qt 5 is linked
         if: ${{ matrix.only_qt5 }}
@@ -180,9 +183,8 @@ jobs:
 
       # The tests fuzzSeeds_* only replay the seeds: each target fuzzes
       # from them for a bounded run (cf fuzz/README.txt). Then the 3D
-      # tools, which no test runs, on a mesh of data/Mesh, both ways; they
-      # can report success after a failed write, so their outputs are
-      # checked.
+      # tools on a mesh of data/Mesh, both ways, as a user runs them (their
+      # exit status is tested by tests/tools), and their outputs checked.
       - name: Fuzz, and run the 3D tools
         if: ${{ matrix.fuzz }}
         run: |
@@ -211,34 +213,20 @@ jobs:
           QT_QPA_PLATFORM=offscreen install/bin/DocCreator --version
           QT_QPA_PLATFORM=offscreen install/bin/DocCreator --self-test
 
-      # ctest writes the list of the failed tests only when some fail,
-      # and does not remove an older one: cf. the check below.
+      # The coverage target writes the report, then fails if the tests
+      # did: the report is uploaded either way, when there is one.
       - name: Test, and write the coverage report
         if: ${{ matrix.coverage }}
-        run: |
-          rm -f build/Testing/Temporary/LastTestsFailed.log
-          cmake --build build --target coverage
+        run: cmake --build build --target coverage
 
       - name: Upload the coverage report
-        if: ${{ matrix.coverage }}
+        if: ${{ matrix.coverage && !cancelled() && hashFiles('build/coverage/index.html') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
           path: build/coverage/
           if-no-files-found: error
           retention-days: 14
-
-      # The coverage target writes its report even when tests fail, and
-      # only warns: ctest's list of the failed tests says whether they did.
-      - name: Check that the tests passed
-        if: ${{ matrix.coverage }}
-        run: |
-          failed=build/Testing/Temporary/LastTestsFailed.log
-          if [ -s "$failed" ]; then
-            echo "Failed tests:"
-            cat "$failed"
-            exit 1
-          fi
 
   # The image of bundlers/Dockerfile, which builds and checks DocCreator
   # (--self-test) from this tree.
@@ -382,7 +370,7 @@ jobs:
         run: cmake --build build --config ${{ matrix.config }} --parallel
 
       - name: Test
-        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure --parallel 4
+        run: ctest --test-dir build -C ${{ matrix.config }} --output-on-failure --no-tests=error --parallel 4
 
       # The DLLs of Qt (windeployqt) and OpenCV are installed by cmake
       # --install, in the prefix it is given. --self-test checks the
@@ -531,6 +519,90 @@ jobs:
           compression-level: 0
           retention-days: 14
 
+  # The wheel of the python module for Windows, with the OpenCV of the
+  # windows jobs: delvewheel copies its DLLs into the wheel, which is then
+  # installed and tested out of the build tree, as the manylinux one is.
+  # (Python looks for the DLLs of an extension module in the directories
+  # it is given, not in the PATH: the module cannot be tested in place.)
+  windows-wheel:
+    name: Windows wheel
+    runs-on: windows-2025
+    timeout-minutes: 60
+
+    steps:
+      - name: Keep the line endings of the repository
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install OpenCV and ninja
+        run: |
+          # The feed of Chocolatey answers 503 or 504 at times: each
+          # package is tried again, after 30 and 60 seconds.
+          function Install-Choco([string[]]$arguments) {
+            foreach ($wait in 0, 30, 60) {
+              Start-Sleep -Seconds $wait
+              choco install @arguments -y --no-progress
+              if ($LASTEXITCODE -eq 0) { return }
+            }
+            throw "choco install $arguments failed"
+          }
+          Install-Choco @('opencv', '--version=4.13.0')
+          Install-Choco ninja
+          $bin = (Get-ChildItem C:\tools\opencv\build\x64\vc*\bin | Select-Object -Last 1).FullName
+          "OPENCV_BIN=$bin" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install the python packages
+        run: python -m pip install numpy pytest build setuptools wheel delvewheel
+
+      - name: Set up the MSVC environment
+        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+        with:
+          arch: x64
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+          -DOpenCV_DIR=C:/tools/opencv/build
+          -DBUILD_ONLY_DEGRADATIONS=ON
+          -DBUILD_PYTHON_WRAPPER=ON
+          -DPython_EXECUTABLE="$((Get-Command python).Source)"
+
+      - name: Build the wheel
+        run: cmake --build build --parallel
+
+      - name: Repair, install and test the wheel
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $wheel = Get-ChildItem build\wrapper\python\PACKAGE\dist\*.whl
+          if (@($wheel).Count -ne 1) { throw "expected one wheel, got: $wheel" }
+          python -m delvewheel repair --add-path "$env:OPENCV_BIN" -w wheelhouse $wheel.FullName
+          if ($LASTEXITCODE) { throw "delvewheel failed" }
+          $repaired = Get-ChildItem wheelhouse\*.whl
+          python -m pip install $repaired.FullName
+          if ($LASTEXITCODE) { throw "pip install failed" }
+          # out of the build tree, and without OpenCV on the PATH
+          Push-Location $env:RUNNER_TEMP
+          $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -ne $env:OPENCV_BIN }) -join ';'
+          python -m pytest -q "$env:GITHUB_WORKSPACE\tests\python"
+          $status = $LASTEXITCODE
+          Pop-Location
+          if ($status) { throw "the tests of the wheel failed" }
+
+      - name: Upload the wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: DocCreatorPy-Windows-wheel
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+          retention-days: 14
+
   # Apple silicon. Clang's UBSan checks more than gcc's (float-cast-overflow,
   # for example), and arm64 contracts floating point operations in fused
   # multiply-adds by default: both have caught bugs that the linux and
@@ -559,6 +631,7 @@ jobs:
               -DCMAKE_BUILD_TYPE=Release
               -DBUILD_OTHER_PROGS=ON
               -DBUILD_PYTHON_WRAPPER=ON
+              -DPYTHON_TESTS_REQUIRED=ON
 
           - name: macOS, degradations, AppleClang, AddressSanitizer + UndefinedBehaviorSanitizer
             packages: opencv
@@ -662,7 +735,7 @@ jobs:
         run: cmake --build build --parallel
 
       - name: Test
-        run: ctest --test-dir build --output-on-failure --parallel 4
+        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel 4
 
       # mac_bundle.sh checks that the application only depends on the
       # system and on itself. The dmg is written in the directory given to

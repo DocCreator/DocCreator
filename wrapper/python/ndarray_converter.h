@@ -27,8 +27,22 @@ public:
     
     PYBIND11_TYPE_CASTER(cv::Mat, const_name("numpy.ndarray"));
     
-    bool load(handle src, bool) {
-        return NDArrayConverter::toMat(src.ptr(), value);
+    /*
+      B: toMat() says why it refuses an argument with a python error, which
+      load() left pending while returning false: pybind11 then raised its
+      own TypeError, "incompatible function arguments", which did not say
+      that the array was of the wrong type, or which one. When conversions
+      are allowed (the call is not looking for an overload that needs
+      none), that error is raised instead.
+    */
+    bool load(handle src, bool convert) {
+        if (NDArrayConverter::toMat(src.ptr(), value))
+            return true;
+        if (!convert || !PyErr_Occurred()) {
+            PyErr_Clear();
+            return false;
+        }
+        throw error_already_set();
     }
     
     static handle cast(const cv::Mat &m, return_value_policy, handle /*defval*/) {

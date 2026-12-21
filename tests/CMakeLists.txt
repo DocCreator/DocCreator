@@ -16,7 +16,7 @@ ENDIF()
 IF(TARGET DrawCCsLib)
   add_subdirectory(DrawCCs)
 ENDIF()
-IF(TARGET DocCreatorDegradator)
+IF(TARGET DocCreatorDegradator OR TARGET convertBRSOBJ)
   add_subdirectory(tools)
 ENDIF()
 

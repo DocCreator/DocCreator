@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cctype>
 #include <cstdlib>
 #include <iostream>
 
@@ -32,9 +33,11 @@ toupper(const std::string &s)
 {
   //std::transform(s.begin(), s.end(), s.begin(), (int(*)(int))std::toupper);
 
+  //B: toupper(c) of a negative char (non-ASCII, where char is signed) is
+  // undefined
   std::string so = s;
   for (auto &c : so)
-    c = toupper(c);
+    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
   return so;
 }
 

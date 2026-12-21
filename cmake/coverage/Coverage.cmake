@@ -4,13 +4,19 @@
 #
 # 1. removes the counters (*.gcda) left by earlier runs, so that the report
 #    is of this run only;
-# 2. runs the tests. A failing test does not stop the report: it is said,
-#    and the report is of what ran;
+# 2. runs the tests. A failing test does not stop the report: the report
+#    is of what ran;
 # 3. writes the report in BINARY_DIR/coverage/:
 #      index.html     line and branch coverage, file by file, browsable
 #      coverage.txt   the same, as text
 #      coverage.xml   Cobertura, what CI services read
-#    and prints the totals.
+#    and prints the totals;
+# 4. fails if the tests did (or if there was none), once the report is
+#    written.
+#
+# B: a failed test was only a warning, and the target succeeded: the CI job
+# relied on ctest's list of the failed tests, which ctest does not write
+# when it fails otherwise (no test found, a crash of ctest).
 
 foreach(var SOURCE_DIR BINARY_DIR GCOVR GCOV CTEST JOBS)
   if(NOT DEFINED ${var})
@@ -25,12 +31,9 @@ if(numCounters GREATER 0)
 endif()
 message(STATUS "coverage: ${numCounters} old counter files removed")
 
-execute_process(COMMAND "${CTEST}" --output-on-failure -j ${JOBS}
+execute_process(COMMAND "${CTEST}" --output-on-failure --no-tests=error -j ${JOBS}
                 WORKING_DIRECTORY "${BINARY_DIR}"
                 RESULT_VARIABLE testsResult)
-if(NOT testsResult EQUAL 0)
-  message(WARNING "coverage: some tests failed; the report is of what ran")
-endif()
 
 set(outDir "${BINARY_DIR}/coverage")
 file(REMOVE_RECURSE "${outDir}")
@@ -68,3 +71,7 @@ if(NOT gcovrResult EQUAL 0)
 endif()
 
 message(STATUS "coverage: report in ${outDir}/index.html")
+
+if(NOT testsResult EQUAL 0)
+  message(FATAL_ERROR "coverage: the tests failed (ctest: ${testsResult}); the report is of what ran")
+endif()

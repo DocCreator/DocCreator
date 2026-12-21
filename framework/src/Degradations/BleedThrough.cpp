@@ -4,6 +4,7 @@
 #include <iostream>
 #include <type_traits>
 
+#include "ParallelFor.hpp"
 #include "Validate.hpp"
 
 
@@ -176,9 +177,9 @@ namespace dc {
     for (int p=0; p<lNbIter; ++p) {
 
 
-      cv::parallel_for_(cv::Range(0, height),
-			BleedThroughDiffusionThreadA<T>(originalFrontImg, currFront, backImg, out),
-			stripes);
+      parallelFor(cv::Range(0, height),
+		  BleedThroughDiffusionThreadA<T>(originalFrontImg, currFront, backImg, out),
+		  stripes);
 
       cv::swap(currFront, out);
     }

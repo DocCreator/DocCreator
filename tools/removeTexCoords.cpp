@@ -25,9 +25,11 @@ toupper(const std::string &s)
 {
   //std::transform(s.begin(), s.end(), s.begin(), (int(*)(int))std::toupper);
 
+  //B: toupper(c) of a negative char (non-ASCII, where char is signed) is
+  // undefined
   std::string so = s;
   for (auto &c : so)
-    c = toupper(c);
+    c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
   return so;
 }
 
@@ -86,18 +88,26 @@ main(int argc, char *argv[])
 
   const std::string ext = toupper(getExtension(outputMeshFilename));
 
+  //B: the result of the write was ignored, and an unhandled output format
+  // only printed: the program exited with 0 having written nothing
+  bool writeOk = false;
   if (ext == "OBJ") {
-    writeOBJ(outputMeshFilename, mesh);
-    std::cout << "wrote " << outputMeshFilename << "\n";
+    writeOk = writeOBJ(outputMeshFilename, mesh);
   }
   else if (ext == "BRS") {
-    writeBRS(outputMeshFilename, mesh);
-    std::cout << "wrote " << outputMeshFilename << "\n";
+    writeOk = writeBRS(outputMeshFilename, mesh);
   }
   else {
     std::cerr << "ERROR: unhandled file format for output file: "
               << outputMeshFilename << "\n";
+    exit(10);
   }
+  if (!writeOk) {
+    std::cerr << "ERROR: unable to write output file: " << outputMeshFilename
+              << "\n";
+    exit(11);
+  }
+  std::cout << "wrote " << outputMeshFilename << "\n";
 
   return 0;
 }

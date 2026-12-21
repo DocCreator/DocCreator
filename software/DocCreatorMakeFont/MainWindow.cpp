@@ -13,6 +13,7 @@
 #include <QImage>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
@@ -632,6 +633,8 @@ getBaseLine(const QFontMetrics &fontMetrics, int height)
   return qBound(qreal(0), (fontMetrics.ascent() * 100) / (qreal)height, qreal(100));
 }
 
+//@return the number of characters written to @a outputFilename, -1 if it
+// could not be written
 static
 int
 saveCharactersFromFont(const RangeVector &rv,
@@ -781,7 +784,7 @@ saveCharactersFromFont(const RangeVector &rv,
   const bool writeOk = IOManager::FontFileManager::writeFont(&docFont, outputFilename);
   if (! writeOk) {
     qDebug()<<"ERROR: unable to write font: "<<outputFilename;
-    return 0;
+    return -1;
   }
 
   return numChars;
@@ -814,7 +817,16 @@ MainWindow::saveCharacters()
 
   const int numSavedCharacters = saveCharactersFromFont(rv, font, fontName, filename, updateLeftRight);
 
-  m_statusBar->showMessage(tr("saved %1 characters to %2").arg(QString::number(numSavedCharacters), QFileInfo(filename).fileName()), 2000);
-
   QGuiApplication::restoreOverrideCursor();
+
+  //B: a failed write was said on the debug output only, and the status
+  // bar said "saved 0 characters", for two seconds
+  if (numSavedCharacters < 0) {
+    m_statusBar->showMessage(tr("font not saved"));
+    QMessageBox::critical(this, tr("Font not saved"),
+                          tr("Unable to write the font to %1.").arg(filename));
+    return;
+  }
+
+  m_statusBar->showMessage(tr("saved %1 characters to %2").arg(QString::number(numSavedCharacters), QFileInfo(filename).fileName()), 2000);
 }

@@ -251,6 +251,7 @@ endif (NOT BUILD_OTHER_PROGS_3D)
 
 
 OPTION(BUILD_PYTHON_WRAPPER "Build python wrapper" OFF)
+OPTION(PYTHON_TESTS_REQUIRED "With BUILD_PYTHON_WRAPPER and BUILD_TESTING: stop the configuration when the python tests cannot run (no pytest or numpy), instead of skipping them" OFF)
 
 OPTION(BUILD_TESTING "Build tests" OFF)
 

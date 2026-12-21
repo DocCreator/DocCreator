@@ -19,6 +19,7 @@
 
 #include "ConnectedComponent.hpp"
 #include "EllipseRasteriser.hpp"
+#include "ParallelFor.hpp"
 #include "Random.hpp"
 #include "Validate.hpp"
 
@@ -704,7 +705,7 @@ namespace dc {
     const int bandRows = (height + numBands - 1) / numBands;
     std::vector<std::vector<Pixel> > bandPixels(numBands);
 
-    cv::parallel_for_(cv::Range(0, numBands), [&](const cv::Range &bands) {
+    parallelFor(cv::Range(0, numBands), [&](const cv::Range &bands) {
     for (int band = bands.start; band < bands.end; ++band) {
 
     std::vector<Pixel> &bandList = bandPixels[band];
@@ -1499,7 +1500,7 @@ namespace dc {
     {
       const int numRows = labels.rows;
       const int numCols = labels.cols;
-      cv::parallel_for_(cv::Range(0, numRows), [&](const cv::Range &rowRange) {
+      parallelFor(cv::Range(0, numRows), [&](const cv::Range &rowRange) {
 	for (int y = rowRange.start; y < rowRange.end; ++y) {
 	  const int *l = labels.ptr<int>(y);
 	  uchar *c = m_mat_CCs.ptr<uchar>(y);
@@ -2782,7 +2783,7 @@ namespace dc {
     }
 
     const int numBands = std::max(1, cv::getNumThreads());
-    cv::parallel_for_(cv::Range(0, numBands), [&](const cv::Range &bands) {
+    parallelFor(cv::Range(0, numBands), [&](const cv::Range &bands) {
       const size_t begin = sz * bands.start / numBands;
       const size_t end = sz * bands.end / numBands;
       for (size_t i = begin; i < end; ++i) {

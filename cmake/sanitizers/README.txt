@@ -40,14 +40,19 @@ ThreadSanitizer
 ThreadSanitizer only sees the synchronisation of the code it
 instrumented. The OpenCV libraries and the thread pool below them are not
 rebuilt here, so cv::parallel_for_ hands the work over through
-synchronisation TSan cannot see: the main thread fills a
+synchronisation TSan cannot see: the calling thread fills a
 cv::ParallelLoopBody, the pool passes it to a worker, and the worker
 reading its own fields is reported as racing with the thread that filled
-them. tsan.supp drops those, one entry per body, so that a body added
-later is reported until somebody looks at it.
+them. The loops of the degradations call dc::parallelFor()
+(framework/src/Degradations/ParallelFor.hpp) instead, which tells TSan of
+those hand-offs: nothing is suppressed, and a race between two pieces of
+a loop, or with another thread, is still reported. A new loop must go
+through it too, or it will be reported.
 
 Without TSAN_OPTIONS the suppressions are not read and ctest fails on
-reports that are all hand-offs. With it, the suite is quiet.
+reports from inside OpenCV and the libraries below it (frees, copies and
+lock orders of code this tree does not compile). With it, the suite is
+quiet.
 
 The suppressions name functions, so they only match frames that
 ThreadSanitizer can name. It needs llvm-symbolizer for that, which it

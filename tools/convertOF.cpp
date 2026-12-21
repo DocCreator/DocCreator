@@ -1,4 +1,5 @@
 #include <cassert>
+#include <cctype>
 #include <cstdlib>
 #include <iostream>
 
@@ -32,9 +33,11 @@ tolower(const std::string &s)
 {
   //std::transform(s.begin(), s.end(), s.begin(), (int(*)(int))std::tolower);
 
+  //B: tolower(c) of a negative char (non-ASCII, where char is signed) is
+  // undefined
   std::string so = s;
   for (auto &c : so)
-    c = tolower(c);
+    c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
   return so;
 }
 
@@ -52,6 +55,14 @@ main(int argc, char **argv)
   assert(argc >= 2);
   std::string inputFilename = argv[1];
   std::string inputFormat = tolower(getExtension(inputFilename));
+  //B: checked only without an output filename: with one, an input of
+  // another extension was neither read nor written, and the program exited
+  // with 0
+  if (inputFormat != OF_EXT && inputFormat != BOF_EXT) {
+    std::cerr << "ERROR: unknown extension for input filename: "
+              << inputFilename << "\n";
+    exit(12);
+  }
 
   std::string outputFilename;
   std::string outputFormat;
@@ -62,6 +73,13 @@ main(int argc, char **argv)
     if (outputFormat == inputFormat) {
       std::cerr << "ERROR: same format for input & output. Nothing done.\n";
       exit(11);
+    }
+    //B: any other extension was written in the format other than the
+    // input's, without a word
+    if (outputFormat != OF_EXT && outputFormat != BOF_EXT) {
+      std::cerr << "ERROR: unknown extension for output filename: "
+                << outputFilename << "\n";
+      exit(12);
     }
     if (inputFilename == outputFilename) {
       std::cerr << "WARNING: same file for input and output. Nothing done.\n";
@@ -75,14 +93,9 @@ main(int argc, char **argv)
       outputFilename += BOF_EXT;
       outputFormat = BOF_EXT;
     }
-    else if (inputFormat == BOF_EXT) {
+    else { //BOF_EXT, cf the check of inputFormat above
       outputFilename += OF_EXT;
       outputFormat = OF_EXT;
-    }
-    else {
-      std::cerr << "ERROR: unknown extension for input filename: "
-                << inputFilename << "\n";
-      exit(12);
     }
   }
 

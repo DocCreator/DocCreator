@@ -1,19 +1,34 @@
 
-
 # The python bindings are tested through pytest, on the module built in
 # wrapper/python: it is put on PYTHONPATH below rather than installed.
+#
+# B: without pytest or numpy, the test was not added, which only a line of
+# the configuration said: ctest passed, with the bindings untested. The
+# test is now added anyway, and reported by ctest as skipped; with
+# PYTHON_TESTS_REQUIRED (CI), the configuration stops instead.
 FIND_PACKAGE(Python QUIET COMPONENTS Interpreter)
 
+SET(_python_tests_missing "")
 IF(NOT Python_Interpreter_FOUND)
-  MESSAGE(STATUS "Python tests DISABLED (no python interpreter found)")
-  RETURN()
+  SET(_python_tests_missing "no python interpreter found")
+ELSE()
+  EXECUTE_PROCESS(COMMAND ${Python_EXECUTABLE} -c "import pytest, numpy"
+    RESULT_VARIABLE _pytest_result
+    OUTPUT_QUIET ERROR_QUIET)
+  IF(NOT _pytest_result EQUAL 0)
+    SET(_python_tests_missing "pytest and numpy are needed for ${Python_EXECUTABLE}")
+  ENDIF()
 ENDIF()
 
-EXECUTE_PROCESS(COMMAND ${Python_EXECUTABLE} -c "import pytest, numpy"
-  RESULT_VARIABLE _pytest_result
-  OUTPUT_QUIET ERROR_QUIET)
-IF(NOT _pytest_result EQUAL 0)
-  MESSAGE(STATUS "Python tests DISABLED (pytest and numpy are needed for ${Python_EXECUTABLE})")
+IF(_python_tests_missing)
+  IF(PYTHON_TESTS_REQUIRED)
+    MESSAGE(FATAL_ERROR "Python tests: ${_python_tests_missing} (PYTHON_TESTS_REQUIRED is ON)")
+  ENDIF()
+  MESSAGE(WARNING "Python tests SKIPPED (${_python_tests_missing})")
+  ADD_TEST(NAME testDegradationsPython
+    COMMAND ${CMAKE_COMMAND} -E echo "SKIPPED: ${_python_tests_missing}")
+  SET_TESTS_PROPERTIES(testDegradationsPython PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
   RETURN()
 ENDIF()
 

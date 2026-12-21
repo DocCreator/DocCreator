@@ -159,6 +159,30 @@ def test_refuses_what_is_not_an_image(name, description, img):
         call_with(img, name)
 
 
+@pytest.mark.parametrize("description,value", [
+    ("int", 3),
+    ("float", 2.5),
+    ("tuple", (1., 2., 3.)),
+    ("int too large for a long", 2**70),
+    ("list", [[1, 2], [3, 4]]),
+], ids=lambda v: v if isinstance(v, str) else "")
+def test_says_that_it_is_not_an_array(description, value):
+    #B: ints, floats and tuples were converted to a column of doubles, that
+    # the degradation refused, or not; 2**70 left an OverflowError pending.
+    # And pybind11 replaced the converter's message by its own
+    with pytest.raises(TypeError, match="not a numpy array"):
+        dc.blur(value, dc.BlurMethod.GAUSSIAN, 3)
+
+
+@pytest.mark.parametrize("description,img,reason", [
+    ("bool", np.zeros((ROWS, COLS), dtype=bool), "data type"),
+    ("one dimension", np.zeros((ROWS,), dtype=np.uint8), "fewer than 2 dimensions"),
+], ids=lambda v: v if isinstance(v, str) else "")
+def test_says_why_an_array_is_refused(description, img, reason):
+    with pytest.raises(TypeError, match=reason):
+        dc.blur(img, dc.BlurMethod.GAUSSIAN, 3)
+
+
 @pytest.mark.parametrize("name", ONE_IMAGE_DEGRADATIONS)
 def test_accepts_a_non_contiguous_view(name):
     #a slice of a larger array has a row stride that is not its width

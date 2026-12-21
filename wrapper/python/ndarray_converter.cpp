@@ -6,11 +6,6 @@
 #define NPY_NO_DEPRECATED_API NPY_1_7_API_VERSION
 #include <numpy/ndarrayobject.h>
 
-#if PY_VERSION_HEX >= 0x03000000
-    #define PyInt_Check PyLong_Check
-    #define PyInt_AsLong PyLong_AsLong
-#endif
-
 struct Tmp {
     const char * name;
 
@@ -176,42 +171,17 @@ bool NDArrayConverter::toMat(PyObject *o, Mat &m)
         return true;
     }
 
-    if( PyInt_Check(o) )
-    {
-        double v[] = {static_cast<double>(PyInt_AsLong((PyObject*)o)), 0., 0., 0.};
-        m = Mat(4, 1, CV_64F, v).clone();
-        return true;
-    }
-    if( PyFloat_Check(o) )
-    {
-        double v[] = {PyFloat_AsDouble((PyObject*)o), 0., 0., 0.};
-        m = Mat(4, 1, CV_64F, v).clone();
-        return true;
-    }
-    if( PyTuple_Check(o) )
-    {
-        int i, sz = (int)PyTuple_Size((PyObject*)o);
-        m = Mat(sz, 1, CV_64F);
-        for( i = 0; i < sz; i++ )
-        {
-            PyObject* oi = PyTuple_GET_ITEM(o, i);
-            if( PyInt_Check(oi) )
-                m.at<double>(i) = (double)PyInt_AsLong(oi);
-            else if( PyFloat_Check(oi) )
-                m.at<double>(i) = (double)PyFloat_AsDouble(oi);
-            else
-            {
-                failmsg("%s is not a numerical tuple", info.name);
-                m.release();
-                return false;
-            }
-        }
-        return true;
-    }
-
+    /*
+      B: an int, a float or a tuple of them was converted to a matrix of
+      4x1 or nx1 doubles, as OpenCV's python module does for its scalars:
+      every argument converted here is an image, and such a matrix went to
+      the degradation. An int too large for a long also left an
+      OverflowError pending while the conversion succeeded. They are
+      refused, like any object that is not a numpy array.
+    */
     if( !PyArray_Check(o) )
     {
-        failmsg("%s is not a numpy array, neither a scalar", info.name);
+        failmsg("%s is not a numpy array", info.name);
         return false;
     }
 
@@ -303,6 +273,9 @@ bool NDArrayConverter::toMat(PyObject *o, Mat &m)
             oarr = PyArray_GETCONTIGUOUS(oarr);
             o = (PyObject*) oarr;
         }
+        //B: not checked: a failed copy (out of memory) was dereferenced
+        if( !o )
+            return false; //with the error numpy set
 
         _strides = PyArray_STRIDES(oarr);
     }
