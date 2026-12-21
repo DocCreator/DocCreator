@@ -59,6 +59,22 @@ takePart(const QImage &img)
   return img.copy(QRect(x, y, w, h));
 }
 
+/*
+  @return the part of @a verso that faces the part of @a recto of
+  takePart() in the result: the verso is mirrored, then scaled to the
+  recto, as BleedThroughQ::apply() does.
+  B: the part was taken from the verso as it was, then mirrored: from the
+  other side of the page, and at the scale of the verso, not the recto's
+  (and of another size when the verso was smaller): the preview did not
+  show what the degradation gave.
+*/
+static QImage
+versoPartFacing(const QImage &verso, const QImage &recto)
+{
+  return takePart(
+    verso.mirrored(true, false).scaled(recto.width(), recto.height()));
+}
+
 void
 BleedThroughParametersDialog::setRectoImage(const QImage &rectoImg)
 {
@@ -67,8 +83,9 @@ BleedThroughParametersDialog::setRectoImage(const QImage &rectoImg)
     IMG_WIDTH, IMG_HEIGHT, Qt::KeepAspectRatio, Qt::FastTransformation));
 
   _rectoImgPart = takePart(rectoImg); //ROI should be interactively selectable
-
-  //_rectoImgPart = _rectoImgPart;
+  if (!_versoImg.isNull()) {
+    _versoImgPart = versoPartFacing(_versoImg, rectoImg);
+  }
 
   setupGUIImages();
 }
@@ -81,10 +98,9 @@ BleedThroughParametersDialog::setVersoImage(const QImage &versoImg)
     IMG_WIDTH, IMG_HEIGHT, Qt::KeepAspectRatio, Qt::FastTransformation));
   _versoImgSmall = _versoImgSmall.mirrored(true, false);
 
-  _versoImgPart = takePart(versoImg); //ROI should be interactively selectable
-  _versoImgPart = _versoImgPart.mirrored(true, false);
-
-  //_versoImgPart = _versoImgPart;
+  if (!_rectoImg.isNull()) {
+    _versoImgPart = versoPartFacing(versoImg, _rectoImg);
+  }
 
   updateVersoImage();
 }

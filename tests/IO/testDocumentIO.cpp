@@ -617,6 +617,47 @@ namespace {
 
 } //namespace
 
+namespace {
+  QStringList g_warnings;
+  void collectWarnings(QtMsgType type, const QMessageLogContext &, const QString &msg)
+  {
+    if (type == QtWarningMsg)
+      g_warnings << msg;
+  }
+} //namespace
+
+/*
+  B: bytes not valid in the encoding of the file were read as U+FFFD
+  without a word.
+*/
+TEST_CASE( "Testing document XML loading of bytes not valid in its encoding" )
+{
+  const QString filename = QStringLiteral("tmp_doc_invalid_utf8.xml");
+  for (const bool valid : { true, false }) {
+    INFO( "valid " << valid );
+    {
+      QFile file(filename);
+      REQUIRE( file.open(QFile::WriteOnly | QFile::Truncate) );
+      file.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<document>\n");
+      file.write(STYLES);
+      QByteArray content(CONTENT);
+      if (!valid)
+        content.replace("display=\"a\"", "display=\"\xff\"");
+      file.write(content);
+      file.write("</document>\n");
+    }
+    g_warnings.clear();
+    const QtMessageHandler previous = qInstallMessageHandler(collectWarnings);
+    Doc::Document *doc = IOManager::DocumentFileManager::documentFromXml(filename);
+    qInstallMessageHandler(previous);
+    REQUIRE( doc != nullptr );
+    delete doc;
+    const bool warned = g_warnings.join(QLatin1Char('\n')).contains(QStringLiteral("not valid in"));
+    REQUIRE( warned == !valid );
+  }
+  QFile::remove(filename);
+}
+
 TEST_CASE( "Testing document XML loading, in any order" )
 {
   SECTION("the styles after the content")

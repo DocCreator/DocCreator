@@ -23,48 +23,85 @@ namespace IOManager {
 namespace {
 
   /*
-    @return @a bytes decoded with the encoding its XML declaration gives,
-    UTF-8 if it gives none or one that Qt does not know.
+    @return @a bytes decoded as @a encoding (Qt 5: a name QTextCodec knows;
+    Qt 6: one QStringDecoder knows, or Latin-1), and set @a known to
+    whether it is known (UTF-8 is used otherwise), @a invalid to whether
+    some bytes were not valid in it (they are decoded as U+FFFD).
+  */
+  QString
+  decodeAs(const QByteArray &bytes, const QString &encoding, bool &known,
+           bool &invalid)
+  {
+    known = true;
+    invalid = false;
+#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    QTextCodec *codec = QTextCodec::codecForName(encoding.toLatin1());
+    if (codec == nullptr) {
+      known = false;
+      codec = QTextCodec::codecForName("UTF-8");
+    }
+    QTextCodec::ConverterState state;
+    const QString text = codec->toUnicode(bytes.constData(), bytes.size(), &state);
+    invalid = (state.invalidChars > 0);
+    return text;
+#else
+    //QStringDecoder only knows the Unicode encodings and Latin-1 by name
+    if (encoding.compare(QLatin1String("ISO-8859-1"), Qt::CaseInsensitive) == 0 ||
+        encoding.compare(QLatin1String("latin1"), Qt::CaseInsensitive) == 0) {
+      return QString::fromLatin1(bytes);
+    }
+    //the name as a const char *: QStringDecoder has no constructor taking
+    // a QString before Qt 6.5 (Ubuntu 24.04 has Qt 6.4)
+    const QByteArray encodingName = encoding.toLatin1();
+    QStringDecoder decoder(encodingName.constData());
+    if (!decoder.isValid()) {
+      known = false;
+      decoder = QStringDecoder(QStringDecoder::Utf8);
+    }
+    const QString text = decoder.decode(bytes);
+    invalid = decoder.hasError();
+    return text;
+#endif
+  }
+
+  /*
+    @return @a bytes, the content of @a filepath, decoded with the encoding
+    its XML declaration gives, UTF-8 if it gives none or one that Qt does
+    not know.
 
     B: the file was decoded as UTF-8 whatever it declared: the accented
     characters of an ISO-8859-1 document were mangled. (The loader takes a
     QString, which QXmlStreamReader does not decode again.)
+
+    B: bytes not valid in the encoding became U+FFFD without a word: the
+    document was loaded with characters it did not have. They still are,
+    but it is said.
   */
   QString
-  decodeXml(const QByteArray &bytes)
+  decodeXml(const QByteArray &bytes, const QString &filepath)
   {
     QXmlStreamReader reader(bytes);
     while (!reader.atEnd() && reader.tokenType() != QXmlStreamReader::StartDocument &&
            reader.tokenType() != QXmlStreamReader::StartElement) {
       reader.readNext();
     }
-    const QString encoding = reader.documentEncoding().toString().trimmed();
-    if (encoding.isEmpty() ||
-        encoding.compare(QLatin1String("UTF-8"), Qt::CaseInsensitive) == 0) {
-      return QString::fromUtf8(bytes);
+    QString encoding = reader.documentEncoding().toString().trimmed();
+    if (encoding.isEmpty()) {
+      encoding = QStringLiteral("UTF-8");
     }
-#if QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    QTextCodec *codec = QTextCodec::codecForName(encoding.toLatin1());
-    if (codec != nullptr) {
-      return codec->toUnicode(bytes);
+    bool known = true;
+    bool invalid = false;
+    const QString text = decodeAs(bytes, encoding, known, invalid);
+    if (!known) {
+      qWarning() << "DocumentFileManager:" << filepath << ": unknown encoding"
+                 << encoding << ", read as UTF-8";
     }
-#else
-    //the name as a const char *: QStringDecoder has no constructor taking
-    // a QString before Qt 6.5 (Ubuntu 24.04 has Qt 6.4)
-    const QByteArray encodingName = encoding.toLatin1();
-    QStringDecoder decoder(encodingName.constData());
-    if (decoder.isValid()) {
-      return decoder.decode(bytes);
+    if (invalid) {
+      qWarning() << "DocumentFileManager:" << filepath
+                 << ": bytes not valid in" << (known ? encoding : QStringLiteral("UTF-8"))
+                 << ", read as U+FFFD (the replacement character)";
     }
-    //QStringDecoder only knows the Unicode encodings and Latin-1 by name
-    if (encoding.compare(QLatin1String("ISO-8859-1"), Qt::CaseInsensitive) == 0 ||
-        encoding.compare(QLatin1String("latin1"), Qt::CaseInsensitive) == 0) {
-      return QString::fromLatin1(bytes);
-    }
-#endif
-    qWarning() << "DocumentFileManager: unknown encoding" << encoding
-               << ", read as UTF-8";
-    return QString::fromUtf8(bytes);
+    return text;
   }
 
 } //namespace
@@ -79,7 +116,7 @@ DocumentFileManager::documentFromXml(const QString &filepath)
   }
   const QByteArray bytes = file.readAll();
   file.close();
-  const QString xmlCode = decodeXml(bytes);
+  const QString xmlCode = decodeXml(bytes, filepath);
 
   XMLDocumentLoader docLoader(xmlCode);
   DocumentLoaderDirector docLoaderDirector(&docLoader);

@@ -691,6 +691,7 @@ private:
   QImage _BleedThrough_rectoImg;
   QImage _BleedThrough_versoImg;
   QImage _BleedThrough_rectoImgPart;
+  QRect _BleedThrough_partRect; //of _BleedThrough_rectoImgPart in the recto
   QImage _BleedThrough_versoImgPart;
   QImage _BleedThrough_rectoImgSmall;
   QImage _BleedThrough_versoImgSmall;
@@ -811,6 +812,7 @@ private:
   QStringListModel _textListModel;
   QStringListModel _fontListModel;
   QStringListModel _backgroundListModel;
+  QStringListModel _backgroundListModelForms;
   QStringList _txtList;
   QStringList _fontListChoice;
   QStringList _backgroundListChoice;

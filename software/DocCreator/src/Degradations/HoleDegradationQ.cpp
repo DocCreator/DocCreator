@@ -7,6 +7,31 @@ namespace dc {
 
   namespace HoleDegradation {
 
+    /*
+      @return @a img as a BGR matrix (CV_8UC3), or as a BGRA one (CV_8UC4)
+      with @a withAlpha.
+
+      B: Convertor::getCvMat() gives three channels whatever the image: the
+      alpha of the hole colour was dropped, and a "transparent" hole (the
+      button of the dialog, alpha 0) was white, opaque; the alpha channel
+      of the image was lost too. The image keeps four channels when it has
+      an alpha channel, or when the colour is not opaque.
+    */
+    static cv::Mat
+    toCvMat(const QImage &img, bool withAlpha)
+    {
+      if (!withAlpha) {
+	return Convertor::getCvMat(img);
+      }
+      const QImage rgba = img.convertToFormat(QImage::Format_RGBA8888);
+      const cv::Mat wrapped(rgba.height(), rgba.width(), CV_8UC4,
+			    const_cast<uchar *>(rgba.constBits()),
+			    rgba.bytesPerLine());
+      cv::Mat bgra;
+      cv::cvtColor(wrapped, bgra, cv::COLOR_RGBA2BGRA);
+      return bgra;
+    }
+
     QImage
     addHole(const QImage &imgOriginal,
 	    const QImage &pattern,
@@ -26,10 +51,11 @@ namespace dc {
 	return imgOriginal;
       }
 
-      const cv::Mat matOriginal = Convertor::getCvMat(imgOriginal);
+      const bool withAlpha = imgOriginal.hasAlphaChannel() || color.alpha() < 255;
+      const cv::Mat matOriginal = toCvMat(imgOriginal, withAlpha);
       cv::Mat matBelow;
       if (!pageBelow.isNull()) {
-	matBelow = Convertor::getCvMat(pageBelow);
+	matBelow = toCvMat(pageBelow, withAlpha);
 	assert(matOriginal.type() == matBelow.type());
       }
 
@@ -75,10 +101,11 @@ namespace dc {
 	return imgOriginal;
       }
 
-      const cv::Mat matOriginal = Convertor::getCvMat(imgOriginal);
+      const bool withAlpha = imgOriginal.hasAlphaChannel() || color.alpha() < 255;
+      const cv::Mat matOriginal = toCvMat(imgOriginal, withAlpha);
       cv::Mat matBelow;
       if (!pageBelow.isNull()) {
-	matBelow = Convertor::getCvMat(pageBelow);
+	matBelow = toCvMat(pageBelow, withAlpha);
 	assert(matOriginal.type() == matBelow.type());
       }
 

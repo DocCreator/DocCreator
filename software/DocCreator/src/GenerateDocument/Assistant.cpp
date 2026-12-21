@@ -14,6 +14,7 @@
 #include <QDir>
 #include <QFileDialog>
 #include <QGuiApplication>
+#include <QSignalBlocker>
 #include <QMessageBox>
 #include <QEventLoop>
 #include <QFutureWatcher>
@@ -134,6 +135,18 @@ addImportedBackgrounds(const QString &pathBack)
   }
 }
 
+/*
+  Makes @a pathBack the folder of the backgrounds of the (global)
+  BackgroundContext, from which the generation takes them.
+*/
+static void
+setBackgroundFolder(const QString &pathBack)
+{
+  Context::BackgroundContext::instance()->clear();
+  Context::BackgroundContext::instance()->initialize(pathBack);
+  addImportedBackgrounds(pathBack);
+}
+
 static void
 restoreBackgrounds(const Context::BackgroundContext::State &prevState)
 {
@@ -219,6 +232,7 @@ Assistant::Assistant(DocumentController *doc, QWidget *parent)
            .toString())
       .absolutePath();
   updateListBackground(backgroundPath);
+  ui->listBackgroundViewForms->setModel(&_backgroundListModelForms);
 
   //QObject::connect(ui->FolderText, SIGNAL(clicked()), this, SLOT(RadioButtons()));
   //QObject::connect(ui->LoremIpsum, SIGNAL(clicked()), this, SLOT(RadioButtons()));
@@ -897,9 +911,9 @@ random_color()
 }
 
 
-//Take a random part of the image (trying to avoid borders)
-static QImage
-takePart(const QImage &img)
+//A random part of the image (trying to avoid borders)
+static QRect
+takePartRect(const QImage &img)
 {
   int x = 0;
   int w = img.width();
@@ -931,7 +945,14 @@ takePart(const QImage &img)
   assert(x + w <= img.width());
   assert(y + h <= img.height());
 
-  return img.copy(QRect(x, y, w, h));
+  return QRect(x, y, w, h);
+}
+
+//Take a random part of the image (cf takePartRect())
+static QImage
+takePart(const QImage &img)
+{
+  return img.copy(takePartRect(img));
 }
 
 /*
@@ -982,6 +1003,23 @@ Assistant::initializePage(int id)
   switch (id) {
     case Page_FinalText:
       updateTxtGenerationInfo();
+      break;
+    //B: the two background pages share the folder of the backgrounds
+    // (BackgroundContext) and the backgrounds chosen: after one, the
+    // other generated from its folder and choice, while showing its own,
+    // or none (the forms page before a folder was chosen there). They
+    // are those of the page entered.
+    case Page_BackgroundFiles:
+      if (!ui->backgroundPath->text().isEmpty()) {
+        setBackgroundFolder(ui->backgroundPath->text());
+      }
+      backgroundSelectionChanges();
+      break;
+    case Page_BackgroundFilesForms:
+      if (!ui->backgroundPathForms->text().isEmpty()) {
+        setBackgroundFolder(ui->backgroundPathForms->text());
+      }
+      backgroundSelectionChangesForms();
       break;
     default:
       break;
@@ -1468,10 +1506,7 @@ Assistant::updateListBackground(const QString &pathBack)
   // We should populate global BackgroundContext only once selected list of
   // backgrounds is finalized.
 
-  const QString &backgroundPath = pathBack;
-  Context::BackgroundContext::instance()->clear();
-  Context::BackgroundContext::instance()->initialize(backgroundPath);
-  addImportedBackgrounds(backgroundPath);
+  setBackgroundFolder(pathBack);
   //B:TODO:DESIGN: why do we modify global BackgroundContext ?
   //If this function is called just to populate view (?),
 
@@ -1546,10 +1581,7 @@ Assistant::updateListBackgroundForms(const QString &pathBack)
   // We should populate global BackgroundContext only once selected list of
   // backgrounds is finalized.
 
-  const QString &backgroundPath = pathBack;
-  Context::BackgroundContext::instance()->clear();
-  Context::BackgroundContext::instance()->initialize(backgroundPath);
-  addImportedBackgrounds(backgroundPath);
+  setBackgroundFolder(pathBack);
   //B:TODO:DESIGN: why do we modify global BackgroundContext ?
   //If this function is called just to populate view (?),
 
@@ -1557,8 +1589,10 @@ Assistant::updateListBackgroundForms(const QString &pathBack)
     Context::BackgroundContext::instance()->getBackgrounds();
   QStringList listBack(backgroundList);
   listBack.sort();
-  _backgroundListModel.setStringList(listBack);
-  ui->listBackgroundViewForms->setModel(&_backgroundListModel);
+  //B: the two pages shared one model: choosing the folder of one
+  // replaced the list of the other, whose folder was still shown
+  _backgroundListModelForms.setStringList(listBack);
+  ui->listBackgroundViewForms->setModel(&_backgroundListModelForms);
   ui->listBackgroundViewForms->selectAll();
 
   backgroundSelectionChangesForms(); //B: useful ?
@@ -1649,7 +1683,8 @@ Assistant::backgroundSelectionChangesForms()
   const QString backgroundPath = ui->backgroundPathForms->text();
   const QString uniqueBlockCSVFilename = makePath(backgroundPath, "blocks.csv");
   bool useOneBlocksFile = false;
-  if (QFileInfo(uniqueBlockCSVFilename).exists()) {
+  //(no folder chosen: not a blocks.csv of the current directory)
+  if (!backgroundPath.isEmpty() && QFileInfo(uniqueBlockCSVFilename).exists()) {
     QVector<QRect> blocks;
     const bool readOk = readBlocksCSV(uniqueBlockCSVFilename, blocks);
     if (readOk) {
@@ -1660,9 +1695,8 @@ Assistant::backgroundSelectionChangesForms()
   }
   for (const auto &sb : listSelectionBack) {
     const QString selectedBack =
-      _backgroundListModel.data(sb, Qt::DisplayRole).toString();
+      _backgroundListModelForms.data(sb, Qt::DisplayRole).toString();
 
-    std::cerr<<"  "<<selectedBack.toStdString()<<"\n";
     if (! useOneBlocksFile) {
       const QString blocksCSVFilename = makePath(backgroundPath, changeExtension(selectedBack, ".csv"));
       qDebug()<<"search csv file: "<<blocksCSVFilename;
@@ -1687,10 +1721,18 @@ Assistant::backgroundSelectionChangesForms()
     }
   }
 
-  ui->label_nbBackgroundsForms->setText(
+  //B: a background without its blocks file (.csv), or whose file could not
+  // be read, was dropped, said on the standard error only: the count was
+  // smaller than the selection
+  const int numWithoutBlocks =
+    static_cast<int>(listSelectionBack.count()) - _backgroundListChoice.size();
+  QString label =
     tr("%n selected background image(s)", "", _backgroundListChoice.size())
-    +tr("[with %n blocks file(s)]", "", _blocks.size())
-					);
+    +tr("[with %n blocks file(s)]", "", _blocks.size());
+  if (numWithoutBlocks > 0) {
+    label += tr(", %n without a readable blocks file (.csv), not used", "", numWithoutBlocks);
+  }
+  ui->label_nbBackgroundsForms->setText(label);
 
   //emit completeChanged();
 }
@@ -2196,9 +2238,17 @@ Assistant::enableAccordingToInputImages()
   //ui->NbPicFolder->setText(szStr);
   ui->NbInputPics->setText(szStr);
 
+  //B: the bleed-through needs a verso, another input image: the box was
+  // disabled with fewer than two, but stayed checked, and the generation
+  // took the image as its own verso. It is unchecked then (which
+  // BleedThrough_EnableBleedOption() follows).
+  const bool enableBleedThrough = (sz > 1);
+  if (!enableBleedThrough && ui->CheckBleed->isChecked()) {
+    ui->CheckBleed->setChecked(false);
+  }
+  ui->CheckBleed->setEnabled(enableBleedThrough);
+
   if (sz > 0) {
-    const bool enableBleedThrough = (sz > 1);
-    ui->CheckBleed->setEnabled(enableBleedThrough);
 
     BleedThrough_LoadPrevImg();
     CharDeg_LoadPrevImgChar();
@@ -2571,8 +2621,10 @@ Assistant::BleedThrough_LoadPrevImg()
 
       _BleedThrough_rectoImgSmall = toGray(_BleedThrough_rectoImg.scaled(
         IMG_WIDTH, IMG_HEIGHT, Qt::KeepAspectRatio, Qt::FastTransformation));
-      _BleedThrough_rectoImgPart = takePart(
-        _BleedThrough_rectoImg); //ROI should be interactively selectable
+      //ROI should be interactively selectable
+      _BleedThrough_partRect = takePartRect(_BleedThrough_rectoImg);
+      _BleedThrough_rectoImgPart =
+        _BleedThrough_rectoImg.copy(_BleedThrough_partRect);
 
       if (_inputImageList.size() > 1) {
         BleedThrough_setVersoImage(); //will apply current parameters
@@ -2613,9 +2665,15 @@ Assistant::BleedThrough_setVersoImage()
   _BleedThrough_versoImgSmall =
     _BleedThrough_versoImgSmall.mirrored(true, false);
 
+  //B: the part was taken from the verso as it was, at a position drawn
+  // again, then mirrored: from another place, and at the scale of the
+  // verso, not the recto's. The preview did not show what do_bleed()
+  // gives, which mirrors the verso, then scales it to the recto: the part
+  // is taken there, at the place of the part of the recto.
   _BleedThrough_versoImgPart =
-    takePart(_BleedThrough_versoImg); //ROI should be interactively selectable
-  _BleedThrough_versoImgPart = _BleedThrough_versoImgPart.mirrored(true, false);
+    _BleedThrough_versoImg.mirrored(true, false)
+      .scaled(_BleedThrough_rectoImg.width(), _BleedThrough_rectoImg.height())
+      .copy(_BleedThrough_partRect);
 
   BleedThrough_updateVersoImage();
 }
@@ -3755,12 +3813,20 @@ Assistant::Phantom_tiragePhantomChanged(int /*value*/)
   updateTotalPic();
 }
 
+/*
+  B: a value typed in the spin box, as 0.29, gave the slider
+  0.29 * 100 = 28.99..., truncated to 28, which set the spin box back to
+  0.28: the generation used that, not what was typed. And each change ran
+  the preview three times, the two widgets updating each other. The value
+  is rounded, and the other widget is updated without its signals.
+*/
 void
 Assistant::Phantom_sliderChanged(int value)
 {
-  const float occurence = value/static_cast<float>(ui->Phantom_occurenceSlider->maximum());
-  if (ui->Phantom_occurenceSB->value() != occurence) {
-    ui->Phantom_occurenceSB->setValue(occurence);
+  {
+    const QSignalBlocker blocker(ui->Phantom_occurenceSB);
+    ui->Phantom_occurenceSB->setValue(
+      value / static_cast<double>(ui->Phantom_occurenceSlider->maximum()));
   }
   Phantom_updatePreview();
 }
@@ -3768,9 +3834,10 @@ Assistant::Phantom_sliderChanged(int value)
 void
 Assistant::Phantom_SBChanged(double value)
 {
-  const int occurence = value*ui->Phantom_occurenceSlider->maximum();
-  if (ui->Phantom_occurenceSlider->value() != occurence) {
-    ui->Phantom_occurenceSlider->setValue(occurence);
+  {
+    const QSignalBlocker blocker(ui->Phantom_occurenceSlider);
+    ui->Phantom_occurenceSlider->setValue(
+      qRound(value * ui->Phantom_occurenceSlider->maximum()));
   }
   Phantom_updatePreview();
 }
@@ -4049,13 +4116,29 @@ Assistant::Blur_ByZoneChanged()
   Blur_updateTirageAndTotal();
 }
 
+/*
+  The odd kernel sizes of [blurMin, blurMax], as [lo, hi]; if the range has
+  none (blurMin == blurMax, even), the odd size just below (1 at least).
+  B: an even size was bumped to the next odd one: the size of an even
+  blurMax was blurMax + 1, above the maximum the user chose.
+*/
+static void
+Blur_oddKernelSizes(int blurMin, int blurMax, int &lo, int &hi)
+{
+  lo = (blurMin % 2 == 0) ? blurMin + 1 : blurMin;
+  hi = (blurMax % 2 == 0) ? blurMax - 1 : blurMax;
+  if (lo > hi) {
+    lo = hi = std::max(hi, 1);
+  }
+}
+
 static int
 Blur_getKernelSizeMean(int blurMin, int blurMax)
 {
-  int kernelSize = (blurMin + blurMax) / 2;
-  while (kernelSize % 2 == 0)
-    ++kernelSize;
-  return kernelSize;
+  int lo, hi;
+  Blur_oddKernelSizes(blurMin, blurMax, lo, hi);
+  const int kernelSize = (lo + hi) / 2;
+  return (kernelSize % 2 == 0) ? kernelSize + 1 : kernelSize;
 }
 
 void
@@ -7089,6 +7172,9 @@ Noise_saveSaltAndPepperNoiseXml(const QString &outputXmlFilename,
   return saveXml(xml, outputXmlFilename);
 }
 
+//B: the XML files of the noise and the elastic deformations were written
+// without noteWrite(): a failure was not counted, and the generation
+// reported success
 void
 Assistant::do_Noise(const GenerationParameters &p,
 		    const QString &imageBasename,
@@ -7117,8 +7203,8 @@ Assistant::do_Noise(const GenerationParameters &p,
       const QString prefixFilename = imageBasename + "Noise_Gaussian_" + QString::number(i);
       const QString filename = prefixFilename + ".png";
       writeImage(imgN, outputImageDir + filename);
-      Noise_saveGaussianNoiseXml(outputImageDir + prefixFilename + ".xml",
-				 filename, average, stdDev, addType);
+      noteWrite(Noise_saveGaussianNoiseXml(outputImageDir + prefixFilename + ".xml",
+				 filename, average, stdDev, addType));
       updateProgress();
     }
 
@@ -7140,8 +7226,8 @@ Assistant::do_Noise(const GenerationParameters &p,
       const QString prefixFilename = imageBasename + "Noise_Speckle_" + QString::number(i);
       const QString filename = prefixFilename + ".png";
       writeImage(imgN, outputImageDir + filename);
-      Noise_saveSpeckleNoiseXml(outputImageDir + prefixFilename + ".xml",
-				filename, average, stdDev, addType);
+      noteWrite(Noise_saveSpeckleNoiseXml(outputImageDir + prefixFilename + ".xml",
+				filename, average, stdDev, addType));
       updateProgress();
     }
 
@@ -7161,8 +7247,8 @@ Assistant::do_Noise(const GenerationParameters &p,
       const QString prefixFilename = imageBasename + "Noise_SaltAndPepper_" + QString::number(i);
       const QString filename = prefixFilename + ".png";
       writeImage(imgN, outputImageDir + filename);
-      Noise_saveSaltAndPepperNoiseXml(outputImageDir + prefixFilename + ".xml",
-				      filename, amount, ratio);
+      noteWrite(Noise_saveSaltAndPepperNoiseXml(outputImageDir + prefixFilename + ".xml",
+				      filename, amount, ratio));
       updateProgress();
     }
 
@@ -7450,13 +7536,14 @@ Blur_applyPageAndSave(const QImage &recto,
   return saveXml(xml, outputImageDir + prefixFilename + ".xml");
 }
 
+//@return an odd kernel size of [blurMin, blurMax], drawn uniformly (cf
+// Blur_oddKernelSizes())
 static int
 Blur_getKernelSize(int blurMin, int blurMax)
 {
-  int kernelSize = P_bounded_rand(blurMin, blurMax + 1);
-  if (kernelSize % 2 == 0) //ensure odd kernelSize
-    ++kernelSize;
-  return kernelSize;
+  int lo, hi;
+  Blur_oddKernelSizes(blurMin, blurMax, lo, hi);
+  return lo + 2 * P_bounded_rand(0, (hi - lo) / 2 + 1);
 }
 
 void
@@ -7742,10 +7829,10 @@ Assistant::do_ElasticDeformation(const GenerationParameters &p,
       const QString prefixFilename = imageBasename + "ElasticDeformation_1_" + QString::number(i);
       const QString filename = prefixFilename + ".png";
       writeImage(imgN, outputImageDir + filename);
-      ElasticDeformation_saveXml(outputImageDir + prefixFilename + ".xml",
+      noteWrite(ElasticDeformation_saveXml(outputImageDir + prefixFilename + ".xml",
 				 filename,
 				 1,
-				 alpha, sigma, 0, borderMode, interpolation);
+				 alpha, sigma, 0, borderMode, interpolation));
       updateProgress();
     }
 
@@ -7775,10 +7862,10 @@ Assistant::do_ElasticDeformation(const GenerationParameters &p,
       const QString prefixFilename = imageBasename + "ElasticDeformation_2_" + QString::number(i);
       const QString filename = prefixFilename + ".png";
       writeImage(imgN, outputImageDir + filename);
-      ElasticDeformation_saveXml(outputImageDir + prefixFilename + ".xml",
+      noteWrite(ElasticDeformation_saveXml(outputImageDir + prefixFilename + ".xml",
 				 filename,
 				 2,
-				 alpha, sigma, alphaAffine, borderMode, interpolation);
+				 alpha, sigma, alphaAffine, borderMode, interpolation));
       updateProgress();
     }
     

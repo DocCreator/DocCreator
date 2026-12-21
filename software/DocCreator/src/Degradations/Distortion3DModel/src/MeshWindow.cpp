@@ -395,23 +395,32 @@ MeshWindow::changeTexMat()
   const float sv = m_tex_sv->value();
   const float r = m_tex_r->value();
 
-  const float alpha = static_cast<float>((double)r * M_PI / 180.);
+  m_glWidget->setTextureMatrix(textureMatrix(tu, tv, su, sv, r));
+}
+
+/*
+  B: the scale was applied to the cosines only, [[su*cos, sin], [-sin,
+  sv*cos]]: neither a scale then a rotation, nor the reverse. With su != sv
+  and a rotation, the texture was sheared. It is the rotation of the scale,
+  R*S: [[su*cos, sv*sin], [-su*sin, sv*cos]].
+*/
+Eigen::Matrix3f
+MeshWindow::textureMatrix(float tu, float tv, float su, float sv,
+                          float rotationDegrees)
+{
+  const float alpha =
+    static_cast<float>(static_cast<double>(rotationDegrees) * M_PI / 180.);
   const float cos_alpha = std::cos(alpha);
   const float sin_alpha = std::sin(alpha);
 
   Eigen::Matrix3f texMat = Eigen::Matrix3f::Identity();
   texMat(0, 0) = su * cos_alpha;
-  texMat(0, 1) = sin_alpha;
+  texMat(0, 1) = sv * sin_alpha;
   texMat(0, 2) = tu;
-  texMat(1, 0) = -sin_alpha;
+  texMat(1, 0) = -su * sin_alpha;
   texMat(1, 1) = sv * cos_alpha;
   texMat(1, 2) = tv;
-
-  //std::cerr<<"r="<<r<<" alpha="<<alpha<<" cos="<<cos_alpha<<" sin="<<sin_alpha<<"\n";
-  //std::cerr<<"su="<<su<<" sv="<<sv<<" tu="<<tu<<" tv="<<tv<<"\n";
-  //std::cerr<<"texMat:\n"<<texMat<<"\n";
-
-  m_glWidget->setTextureMatrix(texMat);
+  return texMat;
 }
 
 void

@@ -20,10 +20,13 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSlider>
 
 #include "Assistant.hpp"
+#include "Degradations/BleedThroughQ.hpp"
 #include "Degradations/BlurFilterDialog.hpp"
 #include "Degradations/Distortion3DModel/src/GLWidget.hpp"
+#include "Degradations/Distortion3DModel/src/MeshWindow.hpp"
 #include "Degradations/Distortion3DModel/src/RandomScreenshotsParamsDialog.hpp"
 #include "Degradations/GradientDomainDegradationDialog.hpp"
 #include "Document/DocumentToXMLExporter.hpp"
@@ -92,6 +95,35 @@ TEST_CASE("addHoleAtRandom with a pattern that could not be read")
                     dc::HoleDegradation::HoleType::CENTER,
                     dc::HoleDegradation::HoleSide::BORDER_TOP, Qt::black));
   REQUIRE(out == page);
+}
+
+TEST_CASE("A transparent hole stays transparent")
+{
+  //B: the image was converted to three channels: a hole of colour alpha 0
+  // (the "transparent" button of the dialog) was opaque white
+  QImage page(40, 40, QImage::Format_RGB32);
+  page.fill(qRgb(100, 150, 200));
+  QImage pattern(40, 40, QImage::Format_RGB32);
+  pattern.fill(Qt::white);
+  for (int y = 10; y < 20; ++y)
+    for (int x = 10; x < 20; ++x)
+      pattern.setPixel(x, y, qRgb(0, 0, 0));
+
+  const QImage holed = dc::HoleDegradation::addHole(
+    page, pattern, QPoint(0, 0), 0, dc::HoleDegradation::HoleType::CENTER,
+    dc::HoleDegradation::HoleSide::BORDER_TOP, QColor(255, 255, 255, 0),
+    QImage(), 0, 0.f);
+  REQUIRE(holed.size() == page.size());
+  REQUIRE(qAlpha(holed.pixel(15, 15)) == 0);
+  REQUIRE(holed.pixel(30, 30) == qRgb(100, 150, 200)); //outside the hole
+
+  //an opaque colour, as before
+  const QImage opaque = dc::HoleDegradation::addHole(
+    page, pattern, QPoint(0, 0), 0, dc::HoleDegradation::HoleType::CENTER,
+    dc::HoleDegradation::HoleSide::BORDER_TOP, QColor(10, 20, 30),
+    QImage(), 0, 0.f);
+  REQUIRE(opaque.pixel(15, 15) == qRgb(10, 20, 30));
+  REQUIRE(opaque.pixel(30, 30) == qRgb(100, 150, 200));
 }
 
 TEST_CASE("The degradation dialogs list only image files")
@@ -187,6 +219,29 @@ TEST_CASE("The wizard opens without a box, and without the ground truth folder")
   }
 }
 
+TEST_CASE("The wizard keeps a phantom occurrence typed in its spin box")
+{
+  //B: 0.29 gave the slider 28 (0.29 * 100 = 28.99..., truncated), which
+  // set the spin box back to 0.28, the value the generation used
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  Core::ConfigurationManager::initialize(QDir(dir.path()).filePath(QStringLiteral("test.ini")));
+  Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigMeshFolderKey, dir.path());
+  Assistant assistant(nullptr);
+  auto spinBox = assistant.findChild<QDoubleSpinBox *>(QStringLiteral("Phantom_occurenceSB"));
+  auto slider = assistant.findChild<QSlider *>(QStringLiteral("Phantom_occurenceSlider"));
+  REQUIRE(spinBox != nullptr);
+  REQUIRE(slider != nullptr);
+  for (const double typed : { 0.29, 0.57, 0.58, 1.0, 0.01 }) {
+    INFO("typed " << typed);
+    spinBox->setValue(typed);
+    REQUIRE(spinBox->value() == typed);
+    REQUIRE(slider->value() == qRound(typed * slider->maximum()));
+  }
+  slider->setValue(42);
+  REQUIRE(spinBox->value() == 0.42);
+}
+
 TEST_CASE("Assistant::imageBasenames are unique among the input images")
 {
   //B: the images generated from scan.png and from scan.tif had the same
@@ -267,6 +322,41 @@ TEST_CASE("StructureDetection::getWordBlocks finds every word")
     REQUIRE(partWords[i] == words[i]);
 
   REQUIRE(StructureDetection::getWordBlocks(cv::Mat()).empty());
+}
+
+TEST_CASE("BleedThroughQ leaves its verso as it was loaded")
+{
+  //B: apply() replaced the verso by its copy scaled to the recto: a recto
+  // of another size then got the verso scaled from that copy
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  const QDir root(dir.path());
+  //a pattern that scaling to 20x15 and back (nearest neighbour) does not
+  //give back, and enough iterations for the verso to show
+  QImage verso(200, 150, QImage::Format_RGB32);
+  for (int y = 0; y < verso.height(); ++y)
+    for (int x = 0; x < verso.width(); ++x)
+      verso.setPixel(x, y, ((x / 7 + y / 6) % 2) ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+  REQUIRE(verso.save(root.filePath(QStringLiteral("verso.png"))));
+  QImage small(20, 15, QImage::Format_RGB32);
+  small.fill(Qt::white);
+  REQUIRE(small.save(root.filePath(QStringLiteral("small.png"))));
+  QImage big(200, 150, QImage::Format_RGB32);
+  big.fill(Qt::white);
+  REQUIRE(big.save(root.filePath(QStringLiteral("big.png"))));
+
+  dc::BleedThroughQ twice(40);
+  twice.setVerso(root.filePath(QStringLiteral("verso.png")));
+  REQUIRE_FALSE(twice.apply(root.filePath(QStringLiteral("small.png"))).isNull());
+  const QImage afterSmall = twice.apply(root.filePath(QStringLiteral("big.png")));
+
+  dc::BleedThroughQ once(40);
+  once.setVerso(root.filePath(QStringLiteral("verso.png")));
+  const QImage direct = once.apply(root.filePath(QStringLiteral("big.png")));
+  REQUIRE_FALSE(direct.isNull());
+  INFO("direct differs from the recto: " << (direct.convertToFormat(QImage::Format_RGB32) != big));
+  REQUIRE(direct.convertToFormat(QImage::Format_RGB32) != big);
+  REQUIRE(afterSmall == direct);
 }
 
 TEST_CASE("BlurFilterDialog gives a function its default coefficient")
@@ -384,6 +474,26 @@ TEST_CASE("RandomScreenshotsParamsDialog keeps theta inside +-pi/2")
   for (QDoubleSpinBox *spinBox : spinBoxes)
     spinBox->setValue(-10.);
   REQUIRE(dialog.getMinTheta() > -M_PI_2);
+}
+
+TEST_CASE("The texture matrix of the 3D window does not shear")
+{
+  //B: the scale was applied to the cosines only: with two scales and a
+  // rotation, the axes of the texture were no longer perpendicular
+  const Eigen::Matrix3f m = MeshWindow::textureMatrix(0.25f, -0.5f, 2.f, 0.5f, 30.f);
+  const Eigen::Vector2f u = m.block<2, 1>(0, 0); //image of the u axis
+  const Eigen::Vector2f v = m.block<2, 1>(0, 1); //image of the v axis
+  REQUIRE(std::abs(u.dot(v)) < 1e-5f);
+  REQUIRE(std::abs(u.norm() - 2.f) < 1e-5f);
+  REQUIRE(std::abs(v.norm() - 0.5f) < 1e-5f);
+  REQUIRE(m(0, 2) == 0.25f);
+  REQUIRE(m(1, 2) == -0.5f);
+  //without a rotation, the scales alone
+  const Eigen::Matrix3f s = MeshWindow::textureMatrix(0.f, 0.f, 2.f, 0.5f, 0.f);
+  REQUIRE(s(0, 0) == 2.f);
+  REQUIRE(s(1, 1) == 0.5f);
+  REQUIRE(s(0, 1) == 0.f);
+  REQUIRE(s(1, 0) == 0.f);
 }
 
 TEST_CASE("The selection cursor of the 3D view goes with it")

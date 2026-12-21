@@ -89,19 +89,24 @@ namespace dc {
     const int width = originalRecto.width();
     const int height = originalRecto.height();
 
-    _verso = _verso.scaled(width, height);
+    //B: the stored verso was replaced by its copy scaled to this recto:
+    // the next recto, of another size, got the verso scaled from that copy,
+    // and each call lost some of its resolution
+    const QImage imgVerso = _verso.scaled(width, height);
 
-    assert(originalRecto.width() == _verso.width());
-    assert(originalRecto.height() == _verso.height());
+    assert(originalRecto.width() == imgVerso.width());
+    assert(originalRecto.height() == imgVerso.height());
 
     QImage imgRecto = originalRecto.copy();
-    QImage imgVerso = _verso;
 
 
+    //B: without a parent, the window modality blocked no window: the
+    // parent of this object, when it is a widget, is its parent
     QProgressDialog progress(QStringLiteral("Bleed Through Effect"),
 			     QStringLiteral("Cancel"),
 			     0,
-			     _nbIter);
+			     _nbIter,
+			     qobject_cast<QWidget *>(parent()));
     progress.setWindowModality(Qt::WindowModal);
 
     

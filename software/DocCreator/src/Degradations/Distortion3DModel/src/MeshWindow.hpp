@@ -3,6 +3,7 @@
 
 #include "framework_global.h"
 #include <QWidget>
+#include <Eigen/Core>
 
 class GLWidget;
 class QDoubleSpinBox;
@@ -26,6 +27,13 @@ public:
   void setImage(const QImage &img);
 
   void loadBackgroundTextureFile(const QString &imageFilename);
+
+  /*
+    @return the transform of the texture coordinates: scaled by (@a su,
+    @a sv), rotated by @a rotationDegrees, then translated by (@a tu, @a tv).
+  */
+  static Eigen::Matrix3f textureMatrix(float tu, float tv, float su, float sv,
+                                       float rotationDegrees);
 
 protected slots:
 
