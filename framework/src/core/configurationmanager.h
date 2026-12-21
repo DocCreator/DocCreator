@@ -18,6 +18,8 @@ public:
                   const QVariant &value);
 
 private:
+  static void release();
+
   static QSettings *_settings;
 };
 }

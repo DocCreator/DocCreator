@@ -7,6 +7,7 @@
 #include <cassert>
 
 #include "Degradations/BleedThroughQ.hpp"
+#include "Utils/Guarded.hpp"
 #include "Utils/ImageUtils.hpp"
 
 BleedThroughParametersDialog::BleedThroughParametersDialog(QWidget *parent)
@@ -210,8 +211,14 @@ BleedThroughParametersDialog::updateBleedImage(int nbIter, bool fromZero)
 
   assert(currRectoImg.size() == _rectoImgPart.size());
 
-  _bleedImgPart =
-    dc::BleedThrough::bleedThroughInc(_rectoImgPart, currRectoImg, _versoImgPart, lNbIter);
+  QImage bleedImgPart;
+  if (!runGuarded(this, tr("Bleed-through"), [&] {
+        bleedImgPart = dc::BleedThrough::bleedThroughInc(
+          _rectoImgPart, currRectoImg, _versoImgPart, lNbIter);
+      })) {
+    return;
+  }
+  _bleedImgPart = bleedImgPart;
 
   _bleedLabel->setPixmap(QPixmap::fromImage(_bleedImgPart));
 }

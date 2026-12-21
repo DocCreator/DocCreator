@@ -17,6 +17,7 @@
 #include "appconstants.h"
 #include "core/configurationmanager.h"
 
+#include "Utils/Guarded.hpp"
 #include "Utils/ImageUtils.hpp"
 #include "Utils/convertor.h"
 
@@ -261,6 +262,10 @@ HoleDegradationDialog::updatePatterns()
 void
 HoleDegradationDialog::setHole()
 {
+  //(the hole could not be made: its preview said so)
+  if (!_resultHasHole) {
+    return;
+  }
   if (QMessageBox::question(this,
                             tr("Are you sure ?"),
                             tr("Do you want to apply this hole definitely ?"),
@@ -345,28 +350,22 @@ HoleDegradationDialog::setupGUIImages()
 void
 HoleDegradationDialog::updateResultImage()
 {
-  if (_holes.isEmpty())
-    _resultImg = dc::HoleDegradation::addHole(_originalImg,
-					      _patternImg,
-					      QPoint(_horizontal, _vertical),
-					      _size,
-					      _type,
-					      _side,
-					      _color,
-					      _pageBelow,
-					      _width,
-					      _intensity);
-  else
-    _resultImg = dc::HoleDegradation::addHole(_degradedImg,
-					      _patternImg,
-					      QPoint(_horizontal, _vertical),
-					      _size,
-					      _type,
-					      _side,
-					      _color,
-					      _pageBelow,
-					      _width,
-					      _intensity);
+  const QImage &img = _holes.isEmpty() ? _originalImg : _degradedImg;
+  _resultHasHole = runGuarded(this, tr("Hole"), [&] {
+        _resultImg = dc::HoleDegradation::addHole(img,
+                                                  _patternImg,
+                                                  QPoint(_horizontal, _vertical),
+                                                  _size,
+                                                  _type,
+                                                  _side,
+                                                  _color,
+                                                  _pageBelow,
+                                                  _width,
+                                                  _intensity);
+      });
+  if (!_resultHasHole) {
+    _resultImg = img;
+  }
 
   _resultImgSmall = _resultImg.scaled(
     IMG_WIDTH, IMG_HEIGHT, Qt::KeepAspectRatio, Qt::FastTransformation);
@@ -852,7 +851,9 @@ void
 HoleDegradationDialog::removeHole()
 {
   if (!_holes.isEmpty()) {
-    _holes.removeLast();
+    //(the list changes only if the remaining holes could be made again)
+    QList<Hole> remaining = _holes;
+    remaining.removeLast();
 
     //B: the original pixels were copied into the box of the last hole, in
     // _resultImg, which holds the hole being previewed too: that one was
@@ -860,18 +861,24 @@ HoleDegradationDialog::removeHole()
     // alpha channel lost (getCvMat() gives CV_8UC3), and row and column 0
     // skipped. The holes that remain are now made again, from the original.
     QImage degraded = _originalImg;
-    for (const Hole &hole : _holes) {
-      degraded = dc::HoleDegradation::addHole(degraded,
-					      hole.getPattern(),
-					      QPoint(hole.getX(), hole.getY()),
-					      hole.getSize(),
-					      hole.getType(),
-					      hole.getSide(),
-					      hole.getColor(),
-					      hole.getPageBelow(),
-					      hole.getShadowWidth(),
-					      hole.getShadowIntensity());
+    const bool ok = runGuarded(this, tr("Hole"), [&] {
+      for (const Hole &hole : remaining) {
+        degraded = dc::HoleDegradation::addHole(degraded,
+                                                hole.getPattern(),
+                                                QPoint(hole.getX(), hole.getY()),
+                                                hole.getSize(),
+                                                hole.getType(),
+                                                hole.getSide(),
+                                                hole.getColor(),
+                                                hole.getPageBelow(),
+                                                hole.getShadowWidth(),
+                                                hole.getShadowIntensity());
+      }
+    });
+    if (!ok) {
+      return;
     }
+    _holes = remaining;
     _degradedImg = degraded;
 
     updateResultImage();

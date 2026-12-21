@@ -4,6 +4,8 @@ SET(TESTS_UTILS_SRC
   testConvertor.cpp
   testConnectedComponentExtraction.cpp
   testImageUtils.cpp
+  testObservable.cpp
+  testConfigurationManager.cpp
   )
 
 FOREACH(FILE ${TESTS_UTILS_SRC})

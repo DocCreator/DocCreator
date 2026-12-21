@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <cassert>
 
+#include "Utils/Guarded.hpp"
 #include "Utils/ImageUtils.hpp"
 
 #include "appconstants.h"
@@ -114,7 +115,12 @@ PhantomCharacterDialog::setupGUIImages()
 void
 PhantomCharacterDialog::updateResultImage()
 {
-  _resultImg = dc::PhantomCharacter::phantomCharacter(_originalImg, _occurenceProbability, _phantomPatternsPath);
+  if (!runGuarded(this, tr("Phantom characters"), [this] {
+        _resultImg = dc::PhantomCharacter::phantomCharacter(
+          _originalImg, _occurenceProbability, _phantomPatternsPath);
+      })) {
+    _resultImg = _originalImg;
+  }
   _resultImgSmall = _resultImg.scaled(
     IMG_WIDTH, IMG_HEIGHT, Qt::KeepAspectRatio, Qt::FastTransformation);
   _resultLabel->setPixmap(QPixmap::fromImage(_resultImgSmall));

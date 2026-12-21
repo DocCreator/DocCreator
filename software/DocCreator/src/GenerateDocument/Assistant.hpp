@@ -26,6 +26,7 @@ class RandomDocumentParameters;
 namespace Ui {
 class Assistant;
 }
+class QLabel;
 class QProgressDialog;
 
 struct HoleData;
@@ -238,6 +239,10 @@ protected:
   //Bleed Through
   void BleedThrough_updateBleedImageMin(int nbIter, bool fromZero);
   void BleedThrough_updateBleedImageMax(int nbIter, bool fromZero);
+  void BleedThrough_updateBleedImage(QImage &bleedImg, int &bleedImgIter,
+                                     int nbIter, bool fromZero,
+                                     QLabel *label);
+  void BleedThrough_updatePreviews();
   void BleedThrough_updateVersoImage();
   void BleedThrough_setupGUIImages();
   bool bleedEnable() const;
@@ -695,7 +700,11 @@ private:
   QImage _BleedThrough_versoImgPart;
   QImage _BleedThrough_rectoImgSmall;
   QImage _BleedThrough_versoImgSmall;
-  QImage _BleedThrough_bleedImgPart;
+  //the previews of the minimum and of the maximum, and their iterations
+  QImage _BleedThrough_bleedImgPartMin;
+  int _BleedThrough_bleedImgPartMinIter = 0;
+  QImage _BleedThrough_bleedImgPartMax;
+  int _BleedThrough_bleedImgPartMaxIter = 0;
   int _BleedThrough_indexRecto = -1;
 
   //Parameters of charDegradation

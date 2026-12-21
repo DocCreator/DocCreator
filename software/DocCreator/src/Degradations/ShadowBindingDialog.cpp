@@ -7,6 +7,8 @@
 #include <QRadioButton>
 #include <QSlider>
 
+#include "Utils/Guarded.hpp"
+
 static const int IMG_WIDTH = 200;
 static const int IMG_HEIGHT = 320;
 
@@ -84,8 +86,12 @@ ShadowBindingDialog::setupGUIImages()
 void
 ShadowBindingDialog::updateResultImage()
 {
-  _resultImg =
-    dc::ShadowBinding::shadowBinding(_originalImg, _border, _distance, _intensity, _angle);
+  if (!runGuarded(this, tr("Shadow"), [this] {
+        _resultImg = dc::ShadowBinding::shadowBinding(
+          _originalImg, _border, _distance, _intensity, _angle);
+      })) {
+    _resultImg = _originalImg;
+  }
   _resultImgSmall = _resultImg.scaled(
     IMG_WIDTH, IMG_HEIGHT, Qt::KeepAspectRatio, Qt::FastTransformation);
   _resultLabel->setPixmap(QPixmap::fromImage(_resultImgSmall));

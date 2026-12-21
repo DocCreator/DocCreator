@@ -874,6 +874,12 @@ DocumentController::removeCurrentBlock()
   assert(_view);
   _view->drawElement(_document, false);
 
+  //B: the block was taken off its page, and never deleted. It is, once the
+  // view is redrawn: the current page item drops the items of the blocks
+  // that are no longer on the page, which it finds by their address only,
+  // and the text view no longer shows it (the page has no current block).
+  delete currentBlock;
+
   setModified();
 }
 
@@ -1063,28 +1069,32 @@ void
 DocumentController::update()
 {
   if (Context::FontContext::instance()->fontHasChanged()) {
+    /*
+      B: the style was allocated for the paragraph, which only keeps its
+      address (cf DocParagraph::changeStyle()): it leaked, one per change
+      of font. The document's style of that name is used, or a new one
+      that the document owns. And a block whose paragraph had no style,
+      no current font or no document returned before the redraw below.
+    */
     Models::Font *font = Context::FontContext::instance()->getCurrentFont();
-    if (font == nullptr) {
-      return;
-    }
-    assert(font);
-    const QString fontname = font->getName();
-    if (_document == nullptr) {
-      return;
-    }
     Doc::DocTextBlock *current =
-      dynamic_cast<Doc::DocTextBlock *>(_document->currentBlock());
-    if (current != nullptr) {
+      (_document != nullptr)
+        ? dynamic_cast<Doc::DocTextBlock *>(_document->currentBlock())
+        : nullptr;
+    if (font != nullptr && current != nullptr) {
+      const QString fontname = font->getName();
       Doc::DocStyle *style = current->getStyle();
-      if (style == nullptr) {
-        return;
-      }
-      if (fontname != style->getFontName()) {
-        auto st = new Doc::DocStyle(fontname, fontname);
+      if (style == nullptr || fontname != style->getFontName()) {
+        Doc::DocStyle *st = _document->getStyle(fontname);
+        if (st == nullptr || st->getFontName() != fontname) {
+          st = new Doc::DocStyle(fontname, fontname);
+          _document->addStyle(st);
+        }
         current->changeStyle(st);
       }
     }
-    if (Context::FontContext::instance()->fontCurrentModified()) {
+    if (_document != nullptr &&
+        Context::FontContext::instance()->fontCurrentModified()) {
       _view->drawElement(_document, true);
     }
   } else {

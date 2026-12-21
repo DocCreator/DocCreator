@@ -17,6 +17,8 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
+#include <QFileDialog>
+#include <QLabel>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QPushButton>
@@ -29,13 +31,19 @@
 #include "Degradations/Distortion3DModel/src/MeshWindow.hpp"
 #include "Degradations/Distortion3DModel/src/RandomScreenshotsParamsDialog.hpp"
 #include "Degradations/GradientDomainDegradationDialog.hpp"
+#include "Document/DocumentController.hpp"
 #include "Document/DocumentToXMLExporter.hpp"
+#include "Document/DocumentView.hpp"
+#include "Document/GraphicView.hpp"
 #include "FontGenerator/Binarization.hpp"
 #include "FontGenerator/OCRDialog.hpp"
 #include "FontGenerator/OCRSettingsDialog.hpp"
 #include "FontGenerator/StructureDetection.hpp"
 #include "context/documentcontext.h"
 #include "models/doc/document.h"
+#include "models/doc/docstyle.h"
+#include "models/doc/page.h"
+#include "models/font.h"
 #include "Degradations/HoleDegradationDialog.hpp"
 #include "Degradations/HoleDegradationQ.hpp"
 #include "FontEditor/FontEditorController.hpp"
@@ -157,7 +165,13 @@ TEST_CASE("BlurFilterDialog with blur examples that cannot be read")
               "this is not a PNG file");
   }
 
-  Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")));
+  //deletes the settings before the directory: deleted after it, they
+
+  //would make it again, to be written there
+
+  QObject settingsOwner;
+
+  Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")), &settingsOwner);
   Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigBlurImagesFolderKey,
                                   dir.path());
   REQUIRE(BlurFilterDialog::getBlurExamplesPath() ==
@@ -184,6 +198,61 @@ TEST_CASE("FontEditorView::setCenterChar without a current font")
   REQUIRE_NOTHROW(view.setCenterChar(&ch));
 }
 
+TEST_CASE("Removing a block deletes it and the views forget it")
+{
+  //B: the block was taken off its page, and never deleted. It is deleted
+  // after the view is redrawn, which must then hold no pointer to it (run
+  // under AddressSanitizer)
+  Doc::Document doc;
+  doc.add(new Doc::Page(&doc));
+  DocumentController controller(&doc);
+  DocumentView view(&controller);
+  GraphicView graphic(&controller, &view);
+  view.setGraphicView(&graphic);
+
+  controller.addTextBlock(10, 10, 100, 50);
+  controller.addTextBlock(10, 100, 100, 50);
+  REQUIRE(doc.currentPage()->getTextBlocks().size() == 2);
+  controller.removeCurrentBlock();
+  REQUIRE(doc.currentPage()->getTextBlocks().size() == 1);
+  REQUIRE(doc.currentBlock() == nullptr);
+  //the views are redrawn with the remaining block only
+  view.drawElement(&doc, true);
+  doc.currentPage()->setCurrentBlock(doc.currentPage()->getTextBlocks().first());
+  controller.removeCurrentBlock();
+  REQUIRE(doc.currentPage()->getTextBlocks().isEmpty());
+  view.drawElement(&doc, true);
+}
+
+TEST_CASE("A change of font gives the text block a style of the document")
+{
+  //B: DocumentController::update() allocated a style that the paragraph
+  // only pointed to: it leaked, one per change of font
+  Doc::Document doc;
+  doc.add(new Doc::Page(&doc));
+  DocumentController controller(&doc);
+  DocumentView view(&controller);
+  GraphicView graphic(&controller, &view);
+  view.setGraphicView(&graphic);
+  controller.addTextBlock(10, 10, 100, 50);
+
+  Context::FontContext *fonts = Context::FontContext::instance();
+  REQUIRE(fonts->getCurrentFont() == nullptr);
+  REQUIRE(fonts->addFont(new Models::Font(QStringLiteral("testFont"))));
+  fonts->addObserver(&controller);
+  fonts->setCurrentFont(QStringLiteral("testFont"));
+  fonts->setCurrentFont(QStringLiteral("testFont"));
+  fonts->removeObserver(&controller);
+  fonts->clear();
+
+  int numStyles = 0;
+  for (Doc::DocStyle *style : doc.getStyles()) {
+    if (style->getFontName() == QLatin1String("testFont"))
+      ++numStyles;
+  }
+  REQUIRE(numStyles == 1);
+}
+
 TEST_CASE("The wizard opens without a box, and without the ground truth folder")
 {
   //B: with no mesh in the meshes folder, the constructor showed an error
@@ -192,7 +261,10 @@ TEST_CASE("The wizard opens without a box, and without the ground truth folder")
   QTemporaryDir dir;
   REQUIRE(dir.isValid());
   //a configuration of its own, with an empty meshes folder
-  Core::ConfigurationManager::initialize(QDir(dir.path()).filePath(QStringLiteral("test.ini")));
+  //deletes the settings before the directory: deleted after it, they
+  //would make it again, to be written there
+  QObject settingsOwner;
+  Core::ConfigurationManager::initialize(QDir(dir.path()).filePath(QStringLiteral("test.ini")), &settingsOwner);
   Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigMeshFolderKey, dir.path());
   QStringList boxes;
   QTimer closer;
@@ -225,7 +297,10 @@ TEST_CASE("The wizard keeps a phantom occurrence typed in its spin box")
   // set the spin box back to 0.28, the value the generation used
   QTemporaryDir dir;
   REQUIRE(dir.isValid());
-  Core::ConfigurationManager::initialize(QDir(dir.path()).filePath(QStringLiteral("test.ini")));
+  //deletes the settings before the directory: deleted after it, they
+  //would make it again, to be written there
+  QObject settingsOwner;
+  Core::ConfigurationManager::initialize(QDir(dir.path()).filePath(QStringLiteral("test.ini")), &settingsOwner);
   Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigMeshFolderKey, dir.path());
   Assistant assistant(nullptr);
   auto spinBox = assistant.findChild<QDoubleSpinBox *>(QStringLiteral("Phantom_occurenceSB"));
@@ -240,6 +315,102 @@ TEST_CASE("The wizard keeps a phantom occurrence typed in its spin box")
   }
   slider->setValue(42);
   REQUIRE(spinBox->value() == 0.42);
+}
+
+namespace {
+
+  //Clicks @a button, and chooses @a path in the folder dialog it opens.
+  void
+  chooseFolder(QPushButton *button, const QString &path)
+  {
+    QTimer timer;
+    QObject::connect(&timer, &QTimer::timeout, [&timer, path]() {
+      if (auto dialog = qobject_cast<QFileDialog *>(QApplication::activeModalWidget())) {
+        timer.stop();
+        dialog->setDirectory(path);
+        static_cast<QDialog *>(dialog)->accept(); //protected in QFileDialog
+      }
+    });
+    timer.start(10);
+    button->click();
+    timer.stop();
+  }
+
+  QImage
+  labelImage(const QLabel *label)
+  {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+    return label->pixmap().toImage();
+#else
+    return label->pixmap() ? label->pixmap()->toImage() : QImage();
+#endif
+  }
+
+} //namespace
+
+TEST_CASE("The wizard's bleed-through previews follow their sliders")
+{
+  //B: the previews were updated on the release of a slider only, not on a
+  // change with the keyboard or the wheel; and the two shared the image
+  // each continued from, when its number of iterations went up. (A debug
+  // assert also fired on images smaller than the preview, 209x319.)
+  for (const QSize size : { QSize(400, 500), QSize(120, 90) }) {
+    INFO("images of " << size.width() << "x" << size.height());
+    QTemporaryDir dir;
+    REQUIRE(dir.isValid());
+    const QDir root(dir.path());
+    QImage recto(size, QImage::Format_RGB32);
+    recto.fill(qRgb(230, 230, 230));
+    QImage verso(size, QImage::Format_RGB32);
+    for (int y = 0; y < size.height(); ++y)
+      for (int x = 0; x < size.width(); ++x)
+        verso.setPixel(x, y, ((x / 5 + y / 7) % 2) ? qRgb(0, 0, 0) : qRgb(255, 255, 255));
+    const QString images = root.filePath(QStringLiteral("images"));
+    REQUIRE(QDir().mkpath(images));
+    REQUIRE(recto.save(QDir(images).filePath(QStringLiteral("a.png"))));
+    REQUIRE(verso.save(QDir(images).filePath(QStringLiteral("b.png"))));
+    //deletes the settings before the directory: deleted after it, they
+    //would make it again, to be written there
+    QObject settingsOwner;
+    Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")), &settingsOwner);
+    Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigMeshFolderKey, dir.path());
+
+    Assistant assistant(nullptr);
+    auto button = assistant.findChild<QPushButton *>(QStringLiteral("btnChooseInputImageDir"));
+    auto minSlider = assistant.findChild<QSlider *>(QStringLiteral("BleedMin"));
+    auto maxSlider = assistant.findChild<QSlider *>(QStringLiteral("BleedMax"));
+    auto minLabel = assistant.findChild<QLabel *>(QStringLiteral("BleedMinPreviewLabel"));
+    auto maxLabel = assistant.findChild<QLabel *>(QStringLiteral("BleedMaxPreviewLabel"));
+    REQUIRE(button != nullptr);
+    REQUIRE(minSlider != nullptr);
+    REQUIRE(maxSlider != nullptr);
+    REQUIRE(minLabel != nullptr);
+    REQUIRE(maxLabel != nullptr);
+    chooseFolder(button, images);
+    auto path = assistant.findChild<QLineEdit *>(QStringLiteral("inputImagePath"));
+    REQUIRE(path != nullptr);
+    REQUIRE(path->text() == images);
+    REQUIRE_FALSE(labelImage(maxLabel).isNull());
+
+    //as the keyboard or the wheel do: no slider is pressed
+    minSlider->setValue(1);
+    maxSlider->setValue(2);
+    const QImage max2 = labelImage(maxLabel);
+    maxSlider->setValue(30);
+    const QImage max30 = labelImage(maxLabel);
+    REQUIRE(max30 != max2);
+
+    //one step at a time, then from zero, then continued
+    for (int v = 2; v <= 6; ++v)
+      minSlider->setValue(v);
+    const QImage min6 = labelImage(minLabel);
+    REQUIRE(labelImage(maxLabel) == max30); //the other preview is its own
+    minSlider->setValue(4);
+    minSlider->setValue(6);
+    REQUIRE(labelImage(minLabel) == min6);
+    maxSlider->setValue(6);
+    REQUIRE(labelImage(maxLabel) == min6);
+  }
 }
 
 TEST_CASE("Assistant::imageBasenames are unique among the input images")
@@ -388,7 +559,10 @@ TEST_CASE("BlurFilterDialog keeps the pattern chosen")
   for (const char *name : { "p1.png", "p2.png" }) {
     REQUIRE(pattern.save(root.filePath(QStringLiteral("blurPatterns/") + QLatin1String(name))));
   }
-  Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")));
+  //deletes the settings before the directory: deleted after it, they
+  //would make it again, to be written there
+  QObject settingsOwner;
+  Core::ConfigurationManager::initialize(root.filePath(QStringLiteral("test.ini")), &settingsOwner);
   Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigBlurImagesFolderKey,
                                   dir.path());
 

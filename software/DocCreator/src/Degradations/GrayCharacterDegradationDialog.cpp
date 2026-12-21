@@ -6,6 +6,7 @@
 #include <QMessageBox>
 
 #include "Document/DocumentController.hpp"
+#include "Utils/Guarded.hpp"
 #include "Utils/ImageUtils.hpp" //getWriteImageFilter()
 #include "Utils/convertor.h"
 
@@ -128,7 +129,13 @@ GrayCharacterDegradationDialog::degrade()
   }
 
   //the spin boxes are percentages, degradation() takes ratios
-  const QImage dst = dc::CharactersDegradation::degradation(img, levelOfNoise, I / 100.f, O / 100.f);
+  QImage dst;
+  if (!runGuarded(this, tr("Character degradation"), [&] {
+        dst = dc::CharactersDegradation::degradation(img, levelOfNoise,
+                                                     I / 100.f, O / 100.f);
+      })) {
+    return;
+  }
 
   //B: It would be better to be able to visualize the produced image
   // and not save it on disk

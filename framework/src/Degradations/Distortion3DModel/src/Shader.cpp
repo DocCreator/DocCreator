@@ -116,14 +116,22 @@ Shader::loadFromStrings(const std::string &vertexString,
                         const std::string &fragmentString)
 {
 
+  /*
+    B: when a shader did not compile, the program was not deleted, nor the
+    vertex shader when the fragment one failed; and the shaders were never
+    deleted at all. A shader deleted while attached is only flagged, and
+    goes with its program.
+  */
   GLuint program = glCreateProgram();
 
   if (vertexString != "") {
     GLuint shader = createShader(vertexString, GL_VERTEX_SHADER, "vertex");
     if (shader == 0u) {
+      glDeleteProgram(program);
       return false;
     }
     glAttachShader(program, shader);
+    glDeleteShader(shader);
     //std::cerr << "attach vertex shader " << shader << "\n";
   }
 
@@ -131,9 +139,11 @@ Shader::loadFromStrings(const std::string &vertexString,
     GLuint shader =
       createShader(fragmentString, GL_FRAGMENT_SHADER, "fragment");
     if (shader == 0u) {
+      glDeleteProgram(program);
       return false;
     }
     glAttachShader(program, shader);
+    glDeleteShader(shader);
     //std::cerr << "attach fragment shader " << shader << "\n";
   }
 

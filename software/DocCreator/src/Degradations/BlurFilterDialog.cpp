@@ -12,6 +12,7 @@
 #include <QMessageBox>
 #include <QSignalBlocker>
 
+#include "Utils/Guarded.hpp"
 #include "Utils/ImageUtils.hpp"
 #include "Utils/convertor.h"
 
@@ -248,7 +249,14 @@ BlurFilterDialog::exampleChosen()
 
   _exampleChosen = _currentExample;
 
-  _kernelSize = dc::BlurFilter::searchFitFourier(_originalImg, dc::BlurFilter::getRadiusFourier(exampleImg));
+  int kernelSize = _kernelSize;
+  if (!runGuarded(this, tr("Blur"), [&] {
+        kernelSize = dc::BlurFilter::searchFitFourier(
+          _originalImg, dc::BlurFilter::getRadiusFourier(exampleImg));
+      })) {
+    return;
+  }
+  _kernelSize = kernelSize;
 
   _method = dc::BlurFilter::Method::GAUSSIAN;
   ui->kernelSizeSlider->setValue(_kernelSize);
@@ -400,9 +408,16 @@ BlurFilterDialog::updatePatterns()
     return;
   }
 
-  _patternImg = dc::BlurFilter::makePattern(_originalImg,
-					    _function, _area,
-					    _coeff, _vertical, _horizontal, _radius);
+  QImage patternImg;
+  if (!runGuarded(this, tr("Blur"), [&] {
+        patternImg = dc::BlurFilter::makePattern(_originalImg,
+                                                 _function, _area,
+                                                 _coeff, _vertical,
+                                                 _horizontal, _radius);
+      })) {
+    return;
+  }
+  _patternImg = patternImg;
   ui->patternLabel->setPixmap(
     QPixmap::fromImage(_patternImg.scaled(EXAMPLE_WIDTH,
                                           EXAMPLE_HEIGHT,
@@ -503,7 +518,11 @@ BlurFilterDialog::updateBlurredImage()
   }
 
   if (_mode == dc::BlurFilter::Mode::COMPLETE) {
-    _blurredImg = dc::BlurFilter::blur(_originalImg, _method, _kernelSize);
+    if (!runGuarded(this, tr("Blur"), [this] {
+          _blurredImg = dc::BlurFilter::blur(_originalImg, _method, _kernelSize);
+        })) {
+      _blurredImg = _originalImg;
+    }
   }
   else if (_patternImg.isNull()) {
     //B: the first pattern is read from the blur images folder: without it,
@@ -512,7 +531,12 @@ BlurFilterDialog::updateBlurredImage()
     _blurredImg = _originalImg;
   }
   else {
-    _blurredImg = dc::BlurFilter::applyPattern(_originalImg, _patternImg, _method, _kernelSize);
+    if (!runGuarded(this, tr("Blur"), [this] {
+          _blurredImg = dc::BlurFilter::applyPattern(_originalImg, _patternImg,
+                                                     _method, _kernelSize);
+        })) {
+      _blurredImg = _originalImg;
+    }
   //_blurredImg = dc::BlurFilter::blur(_originalImg, _method,  _kernelSize, _mode, _function, _area, _coeff,  _vertical, _horizontal, _radius);
   }
 
@@ -655,11 +679,15 @@ BlurFilterDialog::kernelSizeChanged(int kernelSize)
                            .absoluteFilePath(_examples.at(_exampleChosen));
     const QImage exampleImg = QImage(path);
     //B: getRadiusFourier() threw on a null image
-    const bool readable = !exampleImg.isNull() && !_blurredImg.isNull();
-    const int radiusFourier =
-      readable ? dc::BlurFilter::getRadiusFourier(_blurredImg) : 0;
-    const int radiusExample =
-      readable ? dc::BlurFilter::getRadiusFourier(exampleImg) : 0;
+    bool readable = !exampleImg.isNull() && !_blurredImg.isNull();
+    int radiusFourier = 0;
+    int radiusExample = 0;
+    if (readable) {
+      readable = runGuarded(this, tr("Blur"), [&] {
+        radiusFourier = dc::BlurFilter::getRadiusFourier(_blurredImg);
+        radiusExample = dc::BlurFilter::getRadiusFourier(exampleImg);
+      });
+    }
 
     if (readable && radiusFourier > radiusExample - dc::BlurFilter::INTERVAL_FOURIER &&
         radiusFourier < radiusExample + dc::BlurFilter::INTERVAL_FOURIER) {

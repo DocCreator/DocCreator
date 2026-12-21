@@ -40,6 +40,7 @@
 #include "RandomDocument/RandomDocumentCreator.hpp"
 #include "RandomDocument/RandomDocumentExporter.hpp"
 #include "RandomDocument/RandomDocumentParameters.hpp"
+#include "Utils/Guarded.hpp"
 #include "Utils/ImageUtils.hpp"
 #include "appconstants.h"
 #include "context/fontcontext.h"
@@ -2697,6 +2698,10 @@ Assistant::BleedThrough_changeMinBleed()
     _BleedThrough_bleedMax = ui->BleedMax->value();
   }
   _BleedThrough_bleedMin = ui->BleedMin->value();
+  //(while the slider is dragged, the preview waits for its release)
+  if (!ui->BleedMin->isSliderDown()) {
+    BleedThrough_updatePreviews();
+  }
 }
 
 void
@@ -2709,6 +2714,9 @@ Assistant::BleedThrough_changeMaxBleed()
     _BleedThrough_bleedMin = ui->BleedMin->value();
   }
   _BleedThrough_bleedMax = ui->BleedMax->value();
+  if (!ui->BleedMax->isSliderDown()) {
+    BleedThrough_updatePreviews();
+  }
 }
 
 void
@@ -2782,8 +2790,23 @@ Assistant::BleedThrough_setupGUIImages()
                                            BLEED_PREVIEW_HEIGHT);
 }
 
+/*
+  B: the two previews shared one image, from which each continued when its
+  number of iterations went up: the preview of the minimum could continue
+  from the image of the maximum. And the slider's valueChanged() had
+  already stored the new number when its release updated the preview,
+  which was then always computed from zero; a change with the keyboard or
+  the wheel, which releases nothing, updated nothing. Each preview now has
+  its image and the number of iterations it was computed with, continued
+  from when that number goes up, and is updated on every change but while
+  its slider is dragged.
+*/
 void
-Assistant::BleedThrough_updateBleedImageMin(int nbIter, bool fromZero)
+Assistant::BleedThrough_updateBleedImage(QImage &bleedImg,
+                                         int &bleedImgIter,
+                                         int nbIter,
+                                         bool fromZero,
+                                         QLabel *label)
 {
   //B: were only asserted: bleedThroughInc() threw on images that were
   // null (none could be read) or of different sizes
@@ -2792,102 +2815,71 @@ Assistant::BleedThrough_updateBleedImageMin(int nbIter, bool fromZero)
       _BleedThrough_rectoImgPart.size() != _BleedThrough_versoImgPart.size()) {
     return;
   }
-  assert(ui->BleedMinPreviewLabel);
-  assert(ui->BleedMaxPreviewLabel);
+  assert(label);
 
-  const int prevNbIter = this->_BleedThrough_bleedMin;
-  int lNbIter = 0;
-  QImage currRectoImg;
-
-  if (prevNbIter != 0)
-    fromZero = false;
-
-  if (!fromZero && prevNbIter < nbIter) {
-    lNbIter = nbIter - prevNbIter;
-    currRectoImg = _BleedThrough_bleedImgPart;
-  } else {
-    lNbIter = nbIter;
-    currRectoImg = _BleedThrough_rectoImgPart.copy();
+  const bool continued = !fromZero && !bleedImg.isNull() &&
+                         bleedImg.size() == _BleedThrough_rectoImgPart.size() &&
+                         bleedImgIter <= nbIter;
+  if (!continued || bleedImgIter != nbIter) {
+    const QImage start =
+      continued ? bleedImg : _BleedThrough_rectoImgPart.copy();
+    const int lNbIter = continued ? nbIter - bleedImgIter : nbIter;
+    QImage bled;
+    if (!runGuarded(this, tr("Bleed-through"), [&] {
+          bled = dc::BleedThrough::bleedThroughInc(_BleedThrough_rectoImgPart,
+                                                   start,
+                                                   _BleedThrough_versoImgPart,
+                                                   lNbIter);
+        })) {
+      return;
+    }
+    bleedImg = bled;
+    bleedImgIter = nbIter;
   }
-  assert(currRectoImg.size() == _BleedThrough_rectoImgPart.size());
 
-  _BleedThrough_bleedImgPart =
-    dc::BleedThrough::bleedThroughInc(_BleedThrough_rectoImgPart,
-				      currRectoImg,
-				      _BleedThrough_versoImgPart,
-				      lNbIter);
-
-  ui->BleedMinPreviewLabel->setPixmap(
-    QPixmap::fromImage(_BleedThrough_bleedImgPart));
-  ui->BleedMinPreviewLabel->setMinimumSize(_BleedThrough_bleedImgPart.size());
+  label->setPixmap(QPixmap::fromImage(bleedImg));
+  label->setMinimumSize(bleedImg.size());
 }
 
 void
-Assistant::BleedThrough_nbIterationsMinChanged()
+Assistant::BleedThrough_updateBleedImageMin(int nbIter, bool fromZero)
 {
-  const int value = ui->BleedMin->value();
-  if (!_BleedThrough_rectoImgSmall.isNull() &&
-      !_BleedThrough_versoImgSmall.isNull()) {
-    BleedThrough_updateBleedImageMin(value, false);
-
-    if (ui->BleedMax->value() != _BleedThrough_bleedMax)
-      BleedThrough_updateBleedImageMax(ui->BleedMax->value(), false);
-  }
-
-  this->_BleedThrough_bleedMin = value;
+  BleedThrough_updateBleedImage(_BleedThrough_bleedImgPartMin,
+                                _BleedThrough_bleedImgPartMinIter,
+                                nbIter, fromZero, ui->BleedMinPreviewLabel);
 }
 
 void
 Assistant::BleedThrough_updateBleedImageMax(int nbIter, bool fromZero)
 {
-  //B: were only asserted: bleedThroughInc() threw on images that were
-  // null (none could be read) or of different sizes
-  if (_BleedThrough_rectoImgPart.isNull() ||
-      _BleedThrough_versoImgPart.isNull() ||
-      _BleedThrough_rectoImgPart.size() != _BleedThrough_versoImgPart.size()) {
-    return;
+  BleedThrough_updateBleedImage(_BleedThrough_bleedImgPartMax,
+                                _BleedThrough_bleedImgPartMaxIter,
+                                nbIter, fromZero, ui->BleedMaxPreviewLabel);
+}
+
+//the two previews, for the current minimum and maximum
+void
+Assistant::BleedThrough_updatePreviews()
+{
+  if (!_BleedThrough_rectoImgSmall.isNull() &&
+      !_BleedThrough_versoImgSmall.isNull()) {
+    BleedThrough_updateBleedImageMin(_BleedThrough_bleedMin, false);
+    BleedThrough_updateBleedImageMax(_BleedThrough_bleedMax, false);
   }
-  assert(ui->BleedMaxPreviewLabel);
+}
 
-  const int prevNbIter = this->_BleedThrough_bleedMax;
-  int lNbIter = 0;
-  QImage currRectoImg;
-
-  if (prevNbIter != 0)
-    fromZero = false;
-
-  if (!fromZero && prevNbIter < nbIter) {
-    lNbIter = nbIter - prevNbIter;
-    currRectoImg = _BleedThrough_bleedImgPart;
-  } else {
-    lNbIter = nbIter;
-    currRectoImg = _BleedThrough_rectoImgPart.copy();
-  }
-  assert(currRectoImg.size() == _BleedThrough_rectoImgPart.size());
-
-  _BleedThrough_bleedImgPart =
-    dc::BleedThrough::bleedThroughInc(_BleedThrough_rectoImgPart,
-				      currRectoImg,
-				      _BleedThrough_versoImgPart,
-				      lNbIter);
-
-  ui->BleedMaxPreviewLabel->setPixmap(
-    QPixmap::fromImage(_BleedThrough_bleedImgPart));
-  ui->BleedMaxPreviewLabel->setMinimumSize(_BleedThrough_bleedImgPart.size());
+void
+Assistant::BleedThrough_nbIterationsMinChanged()
+{
+  _BleedThrough_bleedMin = ui->BleedMin->value();
+  BleedThrough_updatePreviews();
 }
 
 void
 Assistant::BleedThrough_nbIterationsMaxChanged()
 {
-  const int value = ui->BleedMax->value();
-  if (!_BleedThrough_rectoImgSmall.isNull() &&
-      !_BleedThrough_versoImgSmall.isNull()) {
-    BleedThrough_updateBleedImageMax(value, false);
-
-    if (ui->BleedMin->value() != _BleedThrough_bleedMin)
-      BleedThrough_updateBleedImageMin(ui->BleedMin->value(), false);
-  }
-  this->_BleedThrough_bleedMax = value;
+  _BleedThrough_bleedMax = ui->BleedMax->value();
+  BleedThrough_updatePreviews();
 }
 
 void
@@ -3051,7 +3043,12 @@ charDeg(const QImage &img, int level)
 void
 Assistant::CharDeg_updateCharImageMin(int level)
 {
-  QImage Deg = charDeg(_CharDeg_rectoImgPartChar, level);
+  QImage Deg;
+  if (!runGuarded(this, tr("Character degradation"), [&] {
+        Deg = charDeg(_CharDeg_rectoImgPartChar, level);
+      })) {
+    return;
+  }
 
   ui->CharMinPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
   ui->CharMinPreviewLabel->setMinimumSize(Deg.size());
@@ -3071,7 +3068,12 @@ Assistant::CharDeg_nbIterationsMinChangedChar()
 void
 Assistant::CharDeg_updateCharImageMax(int level)
 {
-  QImage Deg = charDeg(_CharDeg_rectoImgPartChar, level);
+  QImage Deg;
+  if (!runGuarded(this, tr("Character degradation"), [&] {
+        Deg = charDeg(_CharDeg_rectoImgPartChar, level);
+      })) {
+    return;
+  }
 
   ui->CharMaxPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
   ui->CharMaxPreviewLabel->setMinimumSize(Deg.size());
@@ -3553,8 +3555,13 @@ Assistant::Shadow_setPreview(dc::ShadowBinding::Border border)
     1.f - ui->shad_intensity->value() / (float)ui->shad_intensity->maximum();
   const float angle = ui->shad_angle->value();
 
-  QImage deg = dc::ShadowBinding::shadowBinding2(
-    _Shadow_rectoImgShad, distanceRatio, border, intensity, angle);
+  QImage deg;
+  if (!runGuarded(this, tr("Shadow"), [&] {
+        deg = dc::ShadowBinding::shadowBinding2(
+          _Shadow_rectoImgShad, distanceRatio, border, intensity, angle);
+      })) {
+    return;
+  }
   ui->ShadPreviewLabel->setPixmap(QPixmap::fromImage(deg));
   ui->ShadPreviewLabel->setMinimumSize(deg.size());
 }
@@ -3871,7 +3878,10 @@ Assistant::Phantom_apply(float occurenceProbability)
     _PhantomPatternsPath);
   //B? should we apply on big image and takePart afterwards ?
 
-  QImage Deg = phant.apply();
+  QImage Deg;
+  if (!runGuarded(this, tr("Phantom characters"), [&] { Deg = phant.apply(); })) {
+    return;
+  }
   ui->PhantomPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
   ui->PhantomPreviewLabel->setMinimumSize(Deg.size());
 }
@@ -4151,10 +4161,14 @@ Assistant::Blur_PageChanged()
       int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
       std::cout << "Blur: kernelSize=" << kernelSize << " in [" << blurMin() << "; "
                 << blurMax() << "]" << std::endl;
-      QImage blurTmp = dc::BlurFilter::blur(
-        _Blur_rectoImgBlur, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
-      ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(blurTmp));
-      ui->BlurPreviewLabel->setMinimumSize(blurTmp.size());
+      QImage blurTmp;
+      if (runGuarded(this, tr("Blur"), [&] {
+            blurTmp = dc::BlurFilter::blur(
+              _Blur_rectoImgBlur, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+          })) {
+        ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(blurTmp));
+        ui->BlurPreviewLabel->setMinimumSize(blurTmp.size());
+      }
     }
     _Blur_PageEnable = true;
   } else {
@@ -4235,15 +4249,20 @@ Assistant::Blur_CheckedPattern1()
   }
   if (ui->CheckPattern1->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
-    QImage pattern =
-      dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
-                                  dc::BlurFilter::Function::LINEAR,
-                                  dc::BlurFilter::Area::UP,
-                                  1,
-                                  50,
-                                  50);
-    QImage Deg = dc::BlurFilter::applyPattern(
-      _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+    QImage Deg;
+    if (!runGuarded(this, tr("Blur"), [&] {
+        const QImage pattern =
+          dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
+                                      dc::BlurFilter::Function::LINEAR,
+                                      dc::BlurFilter::Area::UP,
+                                      1,
+                                      50,
+                                      50);
+        Deg = dc::BlurFilter::applyPattern(
+          _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+        })) {
+      return;
+    }
     ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
     ui->BlurPreviewLabel->setMinimumSize(Deg.size());
   } else {
@@ -4275,14 +4294,19 @@ Assistant::Blur_CheckedPattern2()
   }
   if (ui->CheckPattern2->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
-    QImage pattern = dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
-                                                 dc::BlurFilter::Function::LOG,
-                                                 dc::BlurFilter::Area::UP,
-                                                 1,
-                                                 50,
-                                                 50);
-    QImage Deg = dc::BlurFilter::applyPattern(
-      _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+    QImage Deg;
+    if (!runGuarded(this, tr("Blur"), [&] {
+        const QImage pattern = dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
+                                                     dc::BlurFilter::Function::LOG,
+                                                     dc::BlurFilter::Area::UP,
+                                                     1,
+                                                     50,
+                                                     50);
+        Deg = dc::BlurFilter::applyPattern(
+          _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+        })) {
+      return;
+    }
     ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
     ui->BlurPreviewLabel->setMinimumSize(Deg.size());
   } else {
@@ -4312,15 +4336,20 @@ Assistant::Blur_CheckedPattern3()
   }
   if (ui->CheckPattern3->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
-    QImage pattern =
-      dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
-                                  dc::BlurFilter::Function::PARABOLA,
-                                  dc::BlurFilter::Area::UP,
-                                  1,
-                                  50,
-                                  50);
-    QImage Deg = dc::BlurFilter::applyPattern(
-      _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+    QImage Deg;
+    if (!runGuarded(this, tr("Blur"), [&] {
+        const QImage pattern =
+          dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
+                                      dc::BlurFilter::Function::PARABOLA,
+                                      dc::BlurFilter::Area::UP,
+                                      1,
+                                      50,
+                                      50);
+        Deg = dc::BlurFilter::applyPattern(
+          _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+        })) {
+      return;
+    }
     ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
     ui->BlurPreviewLabel->setMinimumSize(Deg.size());
   } else {
@@ -4350,15 +4379,20 @@ Assistant::Blur_CheckedPattern4()
   }
   if (ui->CheckPattern4->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
-    QImage pattern =
-      dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
-                                  dc::BlurFilter::Function::SINUS,
-                                  dc::BlurFilter::Area::UP,
-                                  1,
-                                  50,
-                                  50);
-    QImage Deg = dc::BlurFilter::applyPattern(
-      _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+    QImage Deg;
+    if (!runGuarded(this, tr("Blur"), [&] {
+        const QImage pattern =
+          dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
+                                      dc::BlurFilter::Function::SINUS,
+                                      dc::BlurFilter::Area::UP,
+                                      1,
+                                      50,
+                                      50);
+        Deg = dc::BlurFilter::applyPattern(
+          _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+        })) {
+      return;
+    }
     ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
     ui->BlurPreviewLabel->setMinimumSize(Deg.size());
 
@@ -4389,15 +4423,20 @@ Assistant::Blur_CheckedPattern5()
   }
   if (ui->CheckPattern5->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
-    QImage pattern =
-      dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
-                                  dc::BlurFilter::Function::ELLIPSE,
-                                  dc::BlurFilter::Area::UP,
-                                  1,
-                                  50,
-                                  50);
-    QImage Deg = dc::BlurFilter::applyPattern(
-      _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+    QImage Deg;
+    if (!runGuarded(this, tr("Blur"), [&] {
+        const QImage pattern =
+          dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
+                                      dc::BlurFilter::Function::ELLIPSE,
+                                      dc::BlurFilter::Area::UP,
+                                      1,
+                                      50,
+                                      50);
+        Deg = dc::BlurFilter::applyPattern(
+          _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+        })) {
+      return;
+    }
     ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
     ui->BlurPreviewLabel->setMinimumSize(Deg.size());
   } else {
@@ -4427,15 +4466,20 @@ Assistant::Blur_CheckedPattern6()
   }
   if (ui->CheckPattern6->isChecked()) {
     const int kernelSize = Blur_getKernelSizeMean(blurMin(), blurMax());
-    QImage pattern =
-      dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
-                                  dc::BlurFilter::Function::HYPERBOLA,
-                                  dc::BlurFilter::Area::UP,
-                                  1,
-                                  50,
-                                  50);
-    QImage Deg = dc::BlurFilter::applyPattern(
-      _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+    QImage Deg;
+    if (!runGuarded(this, tr("Blur"), [&] {
+        const QImage pattern =
+          dc::BlurFilter::makePattern(_Blur_rectoImgBlur,
+                                      dc::BlurFilter::Function::HYPERBOLA,
+                                      dc::BlurFilter::Area::UP,
+                                      1,
+                                      50,
+                                      50);
+        Deg = dc::BlurFilter::applyPattern(
+          _Blur_rectoImgBlur, pattern, dc::BlurFilter::Method::GAUSSIAN, kernelSize);
+        })) {
+      return;
+    }
     ui->BlurPreviewLabel->setPixmap(QPixmap::fromImage(Deg));
     ui->BlurPreviewLabel->setMinimumSize(Deg.size());
   } else {
@@ -5405,7 +5449,12 @@ Assistant::Hole_updatePreview()
   const bool randPosX = true;
   const bool randPosY = true;
 
-  Hole_doHoles(imgDeg, scaleW, scaleH, color, randPosX, randPosY, Hole_parameters());
+  if (!runGuarded(this, tr("Hole"), [&] {
+        Hole_doHoles(imgDeg, scaleW, scaleH, color, randPosX, randPosY,
+                     Hole_parameters());
+      })) {
+    return;
+  }
 
   ui->HolePreviewLabel->setPixmap(QPixmap::fromImage(imgDeg));
   ui->HolePreviewLabel->setMinimumSize(imgDeg.size());
@@ -8377,12 +8426,33 @@ Assistant::generateDegradedImages()
     does not return before the worker has finished: loop.exec() below
     returns on the watcher's finished signal.
   */
-  watcher.setFuture(QtConcurrent::run(
-    [this, &p] { this->generateDegradedImagesWorker(p); }));
+  /*
+    B: an exception of a degradation was caught by QtConcurrent and kept in
+    the future, which nothing read: the generation stopped there, without
+    a word, and the results said how many images had been written. It is
+    caught here, and said.
+  */
+  QString error;
+  watcher.setFuture(QtConcurrent::run([this, &p, &error] {
+    try {
+      this->generateDegradedImagesWorker(p);
+    }
+    catch (const std::exception &e) {
+      error = QString::fromLocal8Bit(e.what());
+    }
+  }));
 
   loop.exec();
   progressTimer.stop();
   refreshProgress();
+
+  if (!error.isEmpty()) {
+    QMessageBox::critical(this,
+                          tr("Generation stopped"),
+                          tr("A degradation failed, and the generation "
+                             "stopped: %1").arg(error));
+    _cancelled = true; //nor the 3D distortion, below
+  }
 
   /*
     The 3D distortion is left for last, and runs here: it needs a widget.

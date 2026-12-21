@@ -350,6 +350,7 @@ SET(
   src/Utils/MessageHandler.hpp
   src/Utils/RandomElement.hpp
   src/Utils/FontUtils.hpp
+  src/Utils/Guarded.hpp
   src/Degradations/BleedThroughParameters.hpp
   #src/Degradations/ImageGenerationFromDirDialog.hpp
   src/Degradations/GrayCharacterDegradationParameter.hpp

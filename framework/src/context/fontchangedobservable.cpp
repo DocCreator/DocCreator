@@ -24,10 +24,14 @@ FontChangedObservable::remove(IFontChangedObserver *observer)
 void
 FontChangedObservable::notifyFontChanged()
 {
-  const QList<IFontChangedObserver *> &fontChangedObservers =
+  //B: a reference to the list that an observer could change: cf
+  // Patterns::Observable::notifyAll()
+  const QList<IFontChangedObserver *> fontChangedObservers =
     _fontChangedObservers;
   for (IFontChangedObserver *observer : fontChangedObservers) {
-    observer->onFontChanged();
+    if (_fontChangedObservers.contains(observer)) {
+      observer->onFontChanged();
+    }
   }
 }
 } //namespace Context

@@ -159,7 +159,14 @@ GLWidget::~GLWidget()
   //B: the GL objects were deleted with whatever context was current, the
   // background mesh and object never, nor the textures, the samplers and
   // the shader programs: they leaked each time the 3D window was opened.
-  if (m_glReady) {
+  //B: the context was made current only when initializeGL() had succeeded.
+  // After a partial failure (the background shaders not compiling, say),
+  // the sphere's buffers were deleted with no context current -- a crash
+  // or an error, depending on the driver -- and the programs compiled
+  // before the failure leaked. Whatever exists was made in the context of
+  // this widget, if it has one: it is made current whenever it exists.
+  const bool hasContext = (context() != nullptr);
+  if (hasContext) {
     makeCurrent();
   }
 
@@ -172,7 +179,7 @@ GLWidget::~GLWidget()
   delete m_backgroundObject;
   delete m_backgroundMeshGL;
 
-  if (m_glReady) {
+  if (hasContext) {
     const GLuint textures[] = {m_textureId, m_backgroundTextureId};
     for (const GLuint id : textures) {
       if (id != 0) {

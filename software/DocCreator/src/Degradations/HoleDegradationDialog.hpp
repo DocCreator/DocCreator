@@ -204,6 +204,7 @@ private:
 
   QImage _originalImg;
   QImage _resultImg;
+  bool _resultHasHole = false; //whether _resultImg has the hole previewed
   QImage _originalImgSmall;
   QImage _resultImgSmall;
 };
