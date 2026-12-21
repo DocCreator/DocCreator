@@ -151,6 +151,13 @@ IF(NOT SANITIZER STREQUAL "none")
     MESSAGE(FATAL_ERROR "SANITIZER=${SANITIZER} is not one of: none address undefined address+undefined thread leak")
   ENDIF()
 
+  # B: the -fsanitize=undefined of Apple clang leaves out vptr, which gcc
+  # and the clang of Linux include: a downcast to a type the object was not
+  # (in GraphicsPageItem) was reported by the Linux job only.
+  IF(SANITIZER MATCHES "undefined" AND CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
+    LIST(APPEND SANITIZER_FLAGS -fsanitize=vptr)
+  ENDIF()
+
   # -fno-omit-frame-pointer and -g for readable stacks, -O1 so that the
   # build stays usable; without -fno-optimize-sibling-calls the frames of
   # the tail calls are missing from them.

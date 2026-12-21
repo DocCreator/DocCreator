@@ -32,6 +32,10 @@ stops at the reports of lzham, the codec of the .brs meshes, which reads
 unaligned integers on purpose: ubsan.supp drops those, and the suite is
 then quiet.
 
+With Apple clang, -fsanitize=vptr is added to "undefined": its
+-fsanitize=undefined leaves out the check of the dynamic type of a
+downcast, which gcc and the clang of Linux include.
+
 ThreadSanitizer
 ---------------
 

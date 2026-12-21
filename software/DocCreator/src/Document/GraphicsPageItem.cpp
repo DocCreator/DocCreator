@@ -6,6 +6,7 @@
 #include <QGraphicsScene>
 #include <QGraphicsSceneMouseEvent>
 #include <QPixmap>
+#include <QSet>
 
 #include "context/backgroundcontext.h"
 
@@ -297,29 +298,31 @@ GraphicsPageItem::synchroniseWithElement()
   Doc::Block *previousBlock = page->currentBlock();
 
   /* removing items that doesn't exist on the document */
-  QList<Doc::DocTextBlock *> textBlocks = page->getTextBlocks();
-  QList<Doc::DocImageBlock *> imageBlocks = page->getImageBlocks();
-  QList<Doc::DocTestBlock *> testBlocks = page->getTestBlocks();
-  QList<Doc::DocComponentBlock *> componentBlocks = page->getComponentBlocks();
+  /*
+    B: each item's block was static_cast to the four kinds of block, to be
+    looked for in the list of each: casting a block to a kind it is not is
+    undefined (UBSan's vptr check), and Block is not at offset 0 of all of
+    them, so the address compared was not even the block's. The blocks of
+    the page are taken as Blocks instead, which is always valid.
+  */
+  QSet<Doc::Block *> pageBlocks;
+  for (Doc::DocTextBlock *b : page->getTextBlocks())
+    pageBlocks.insert(b);
+  for (Doc::DocImageBlock *b : page->getImageBlocks())
+    pageBlocks.insert(b);
+  for (Doc::DocTestBlock *b : page->getTestBlocks())
+    pageBlocks.insert(b);
+  for (Doc::DocComponentBlock *b : page->getComponentBlocks())
+    pageBlocks.insert(b);
+  for (Doc::Block *b : page->getOtherBlocks())
+    pageBlocks.insert(b);
 
-  QList<Doc::Block *> otherBlocks = page->getOtherBlocks();
   QList<Doc::Block *> blocksToRemove;
   blocksToRemove.reserve(_map.size());
   //for (Doc::Block *block : _map.keys()) {
   for (auto it = _map.begin(); it != _map.end(); ++it) {
     Doc::Block *block = it.key();
-
-    //B: static_cast were dynamic_cast here ! Not needed ???
-    Doc::DocTextBlock *textBlock = static_cast<Doc::DocTextBlock *>(block);
-    Doc::DocImageBlock *imageBlock = static_cast<Doc::DocImageBlock *>(block);
-    Doc::DocTestBlock *testBlock = static_cast<Doc::DocTestBlock *>(block);
-    Doc::DocComponentBlock *componentBlock =
-      static_cast<Doc::DocComponentBlock *>(block);
-
-    if (!otherBlocks.contains(block) && !textBlocks.contains(textBlock) &&
-        !imageBlocks.contains(imageBlock) &&
-        !componentBlocks.contains(componentBlock) &&
-        !testBlocks.contains(testBlock))
+    if (!pageBlocks.contains(block))
       blocksToRemove << block;
   }
   for (Doc::Block *block : blocksToRemove)
