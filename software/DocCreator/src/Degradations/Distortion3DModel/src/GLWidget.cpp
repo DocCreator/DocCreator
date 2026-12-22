@@ -21,6 +21,7 @@
 #include "TexCoordComputationB.hpp"
 
 #include "GLMesh.hpp"
+#include "Utils/ImageUtils.hpp"
 
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -571,7 +572,7 @@ GLWidget::setTexture(const QImage &image)
 
   assert(!img.isNull());
 #if 1
-  img = img.mirrored(); // miroir vertical pour être compatible avec OpenGL
+  img = flippedImage(img, false, true); // miroir vertical pour être compatible avec OpenGL
 
   if (img.format() != QImage::Format_RGB32 &&
       img.format() != QImage::Format_ARGB32) {
@@ -1629,7 +1630,7 @@ GLWidget::setBackgroundTexture(const QImage &image)
 
   QImage img = image;
 
-  img = img.mirrored(); // miroir vertical pour être compatible avec OpenGL
+  img = flippedImage(img, false, true); // miroir vertical pour être compatible avec OpenGL
 
   if (img.format() != QImage::Format_RGB32 &&
       img.format() != QImage::Format_ARGB32) {

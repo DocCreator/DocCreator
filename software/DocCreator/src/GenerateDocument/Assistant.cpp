@@ -2664,7 +2664,7 @@ Assistant::BleedThrough_setVersoImage()
   _BleedThrough_versoImgSmall = toGray(_BleedThrough_versoImg.scaled(
     IMG_WIDTH, IMG_HEIGHT, Qt::KeepAspectRatio, Qt::FastTransformation));
   _BleedThrough_versoImgSmall =
-    _BleedThrough_versoImgSmall.mirrored(true, false);
+    flippedImage(_BleedThrough_versoImgSmall, true, false);
 
   //B: the part was taken from the verso as it was, at a position drawn
   // again, then mirrored: from another place, and at the scale of the
@@ -2672,7 +2672,7 @@ Assistant::BleedThrough_setVersoImage()
   // gives, which mirrors the verso, then scales it to the recto: the part
   // is taken there, at the place of the part of the recto.
   _BleedThrough_versoImgPart =
-    _BleedThrough_versoImg.mirrored(true, false)
+    flippedImage(_BleedThrough_versoImg, true, false)
       .scaled(_BleedThrough_rectoImg.width(), _BleedThrough_rectoImg.height())
       .copy(_BleedThrough_partRect);
 
@@ -6740,7 +6740,7 @@ Assistant::do_bleed(const GenerationParameters &p,
   assert(randomNb < numPics);
   QString versoPath = inputImageDir + picsList[randomNb];
   QImage verso(versoPath);
-  verso = verso.mirrored(true, false).scaled(recto.width(), recto.height());
+  verso = flippedImage(verso, true, false).scaled(recto.width(), recto.height());
 
   const int bleedMin = p.bleedMin;
   const int bleedMax = p.bleedMax;

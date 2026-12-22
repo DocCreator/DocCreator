@@ -18,6 +18,15 @@
 
 #define GL_GLEXT_PROTOTYPES
 #ifdef __APPLE__
+//OpenGL is deprecated since macOS 10.14, for Metal: each call of the 3D
+//distortion warned. It is what the 3D distortion is written with.
+#ifndef GL_SILENCE_DEPRECATION
+#define GL_SILENCE_DEPRECATION
+#endif
+//Qt (qopengl.h) includes gl.h after this gl3.h, which made gl.h warn
+#ifndef GL_DO_NOT_WARN_IF_MULTI_GL_VERSION_HEADERS_INCLUDED
+#define GL_DO_NOT_WARN_IF_MULTI_GL_VERSION_HEADERS_INCLUDED
+#endif
 #include <OpenGL/gl3.h>
 #else
 #include <GL/gl.h>

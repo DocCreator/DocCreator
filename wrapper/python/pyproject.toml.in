@@ -12,11 +12,10 @@ dependencies = ["@DOCCREATOR_NUMPY_REQUIREMENT@"]
 authors = [
   { name = "Boris Mansencal", email = "boris.mansencal@labri.fr" },
 ]
-license = { text = "LGPL-3.0-or-later" }
+@DOCCREATOR_PYTHON_LICENSE@
 classifiers = [
   "Intended Audience :: Developers",
-  "Intended Audience :: Science/Research",
-  "License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)",
+  "Intended Audience :: Science/Research",@DOCCREATOR_PYTHON_LICENSE_CLASSIFIER@
   "Operating System :: POSIX :: Linux",
   "Operating System :: MacOS :: MacOS X",
   "Operating System :: Microsoft :: Windows",

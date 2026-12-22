@@ -2,6 +2,7 @@
 #include <QDebug>
 #include <QProgressDialog>
 #include "Utils/convertor.h"
+#include "Utils/ImageUtils.hpp"
 
 
 namespace dc {
@@ -40,7 +41,7 @@ namespace dc {
     //qDebug() << "BleedThrough::setVerso " << path;
     _verso = QImage(path);
     ////_verso = _verso.convertToFormat(QImage::Format_RGB32);
-    _verso = _verso.mirrored(true, false);
+    _verso = flippedImage(_verso, true, false);
     //qDebug() << path << " " << _verso.isNull() << "\n";
     ////apply();
   }

@@ -641,9 +641,9 @@ ChooseLabelForComponentForm::createNewFont()
     QString char_name;
     char_name.append(_currentFont->getName());
     char_name.append("_");
-    char hex_code_point[128];
-    sprintf(hex_code_point, "U+%.4lx", unicode); //B:TODO:UGLY ???
-    char_name.append(QString::fromStdString(hex_code_point));
+    //"U+" and at least 4 lowercase hexadecimal digits, as sprintf()'s
+    //"%.4lx" gave (sprintf() is deprecated)
+    char_name.append(QStringLiteral("U+%1").arg(unicode, 4, 16, QLatin1Char('0')));
     char_name.append("_");
 
     while (iter1 != mapComponentBlockWithImage->constEnd()) {

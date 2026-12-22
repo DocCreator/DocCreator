@@ -76,6 +76,24 @@ else()
   set(DOCCREATOR_NUMPY_REQUIREMENT "numpy>=1.19")
 endif()
 message(STATUS "NumPy ${Python_NumPy_VERSION}: the package requires ${DOCCREATOR_NUMPY_REQUIREMENT}")
+#B: the license was a table, { text = ... }, with a license classifier:
+# setuptools 77 and later warn that both are deprecated (and will refuse
+# them), for an SPDX expression, which setuptools before 77 refuses (68 on
+# Ubuntu 24.04). The form is chosen for the setuptools that makes the wheel
+# (python -m build --no-isolation, below).
+execute_process(COMMAND ${Python_EXECUTABLE} -c "import setuptools; print(setuptools.__version__)"
+  OUTPUT_VARIABLE _setuptools_version
+  OUTPUT_STRIP_TRAILING_WHITESPACE
+  RESULT_VARIABLE _setuptools_result
+  ERROR_QUIET)
+if(_setuptools_result EQUAL 0 AND _setuptools_version VERSION_GREATER_EQUAL 77)
+  set(DOCCREATOR_PYTHON_LICENSE "license = \"LGPL-3.0-or-later\"")
+  set(DOCCREATOR_PYTHON_LICENSE_CLASSIFIER "")
+else()
+  set(DOCCREATOR_PYTHON_LICENSE "license = { text = \"LGPL-3.0-or-later\" }")
+  #(with its newline: the empty one above leaves no empty line)
+  set(DOCCREATOR_PYTHON_LICENSE_CLASSIFIER "\n  \"License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)\",")
+endif()
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/pyproject.toml.in ${CMAKE_CURRENT_BINARY_DIR}/pyproject.toml.in)
 file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_DIR}/setup.py INPUT ${CMAKE_CURRENT_BINARY_DIR}/setup.py.in)
 file(GENERATE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${PACKAGE_DIR}/pyproject.toml INPUT ${CMAKE_CURRENT_BINARY_DIR}/pyproject.toml.in)

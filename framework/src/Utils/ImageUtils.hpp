@@ -12,6 +12,28 @@
  */
 extern FRAMEWORK_EXPORT QImage toGray(const QImage &img);
 
+/**
+   @return image @a img flipped left to right if @a horizontally, top to
+   bottom if @a vertically.
+
+   QImage::mirrored() is deprecated (Qt 6.13) for QImage::flipped(), which
+   Qt before 6.9 does not have.
+ */
+inline QImage
+flippedImage(const QImage &img, bool horizontally, bool vertically)
+{
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+  Qt::Orientations orientations;
+  if (horizontally)
+    orientations |= Qt::Horizontal;
+  if (vertically)
+    orientations |= Qt::Vertical;
+  return img.flipped(orientations);
+#else
+  return img.mirrored(horizontally, vertically);
+#endif
+}
+
 /** 
     @return filter to use to load/read images 
 

@@ -73,7 +73,7 @@ static QImage
 versoPartFacing(const QImage &verso, const QImage &recto)
 {
   return takePart(
-    verso.mirrored(true, false).scaled(recto.width(), recto.height()));
+    flippedImage(verso, true, false).scaled(recto.width(), recto.height()));
 }
 
 void
@@ -97,7 +97,7 @@ BleedThroughParametersDialog::setVersoImage(const QImage &versoImg)
   _versoImg = versoImg;
   _versoImgSmall = toGray(versoImg.scaled(
     IMG_WIDTH, IMG_HEIGHT, Qt::KeepAspectRatio, Qt::FastTransformation));
-  _versoImgSmall = _versoImgSmall.mirrored(true, false);
+  _versoImgSmall = flippedImage(_versoImgSmall, true, false);
 
   if (!_rectoImg.isNull()) {
     _versoImgPart = versoPartFacing(versoImg, _rectoImg);
