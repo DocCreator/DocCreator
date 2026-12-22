@@ -382,7 +382,7 @@ DocumentController::setCurrentBlock(Doc::Block *block)
 }
 
 void
-DocumentController::addCharacter(const QString &s, int id)
+DocumentController::addCharacter(const QString &s, int id, bool redraw)
 {
   if (_document == nullptr) {
     return;
@@ -425,7 +425,9 @@ DocumentController::addCharacter(const QString &s, int id)
 
   assert(_document);
   _document->add(new Doc::DocCharacter(s, id, _document));
-  _view->drawElement(_document, false);
+  if (redraw) {
+    _view->drawElement(_document, false);
+  }
 
   setModified();
 }

@@ -292,7 +292,6 @@ GLRenderer::GLRenderer(int width, int height) :
   //B: here ? 
   int fbWidth, fbHeight;
   glfwGetFramebufferSize(m_window, &fbWidth, &fbHeight);
-  std::cerr<<"get framebuffer of size: w="<<fbWidth<<" h="<<fbHeight<<"\n";
   resizeGL(fbWidth, fbHeight);
   
 
@@ -309,8 +308,30 @@ GLRenderer::GLRenderer(int width, int height) :
    
 }
 
+//deletes the texture @a textureId and the sampler @a samplerId, if any,
+//in the current context, and sets them to 0
+static void
+releaseTexture(GLuint &textureId, GLuint &samplerId)
+{
+  if (textureId != 0) {
+    glDeleteTextures(1, &textureId);
+    textureId = 0;
+  }
+  if (samplerId != 0) {
+    glDeleteSamplers(1, &samplerId);
+    samplerId = 0;
+  }
+}
+
 GLRenderer::~GLRenderer()
 {
+  //B: the buffers were deleted in whatever context was current, if any:
+  // the one of this renderer is made current first
+  if (m_window) {
+    glfwMakeContextCurrent(m_window);
+    releaseTexture(m_textureId, m_samplerId);
+    releaseTexture(m_backgroundTextureId, m_backgroundSamplerId);
+  }
   delete m_object;
   delete m_meshGL;
   //B: the background was never deleted
@@ -377,7 +398,12 @@ void GLRenderer::printGLInfos()
 
 void GLRenderer::initializeGL()
 {
+  //B: printed on the standard output for every renderer, that is for
+  // every call of degrade3D(), as were the sizes and each frame below:
+  // a program writing its results there got them in the middle
+#ifndef NDEBUG
   printGLInfos();
+#endif
 
   glClearColor(0., 0., 0., 1.);
 
@@ -455,17 +481,17 @@ GLRenderer::loadMesh(const std::string &meshFilename)
   else if (isOBJFile(filename)) {
     result = readOBJ(filename, m);
     if (! result) {
-      std::cout<<"ERROR: unable to read OBJ file: "<<filename<<"\n";
+      std::cerr<<"ERROR: unable to read OBJ file: "<<filename<<"\n";
     }
     checkAndOptimize = true;
   }
   else {
-    std::cout<<"ERROR: unhandled file format for: "<<filename<<"\n";
+    std::cerr<<"ERROR: unhandled file format for: "<<filename<<"\n";
     result = false;
   }
 
   if (! m_mesh.isValid()) {
-    std::cout<<"Mesh is not valid !\n";
+    std::cerr<<"Mesh is not valid !\n";
     result = false;
   }
 
@@ -475,7 +501,7 @@ GLRenderer::loadMesh(const std::string &meshFilename)
   if (checkAndOptimize) {
 
     if (! check_EdgesH(m_mesh)) {
-      std::cout<<"Unable to handle this (non 2-manifold) mesh \n";
+      std::cerr<<"Unable to handle this (non 2-manifold) mesh \n";
       result = false;
     }
     
@@ -487,7 +513,7 @@ GLRenderer::loadMesh(const std::string &meshFilename)
     // above, and was then rendered with no triangle nor vertex:
     // GLMesh::init() read vertices[0] of an empty vector.
     if (! m_mesh.isValid()) {
-      std::cout<<"Mesh has only degenerate triangles !\n";
+      std::cerr<<"Mesh has only degenerate triangles !\n";
       return false;
     }
     m_mesh.removeNonReferencedVertices();
@@ -569,8 +595,6 @@ GLRenderer::loadTexture(const std::string &imageFilename)
   cv::Mat image = cv::imread(imageFilename);
   result = (! image.empty());
 
-  std::cout<<"GLRenderer::loadTexture result="<<result<<" image.empty()="<<image.empty()<<"\n";
-  
   if (! image.empty()) {
     setTexture(image);
   }
@@ -582,13 +606,17 @@ void
 GLRenderer::setTexture(const cv::Mat &image)
 {
   if (image.empty()) {
-    std::cout<<"GLRenderer::setTexture() image.empty() !\n";
+    std::cerr<<"GLRenderer::setTexture() image.empty() !\n";
     return;
   }
 
   cv::Mat img = makeOpenGLImage(image);
 
   GL_CHECK_ERROR_ALWAYS();
+
+  //B: a second texture left the first, and its sampler, allocated
+  glfwMakeContextCurrent(m_window);
+  releaseTexture(m_textureId, m_samplerId);
 
   glGenTextures(1, &m_textureId);
   glBindTexture(GL_TEXTURE_2D, m_textureId);
@@ -625,8 +653,6 @@ GLRenderer::setTexture(const cv::Mat &image)
 void
 GLRenderer::resizeGL(int w, int h)
 {  
-  std::cout<<"resizeGL w="<<w<<" h="<<h<<"\n";
-
   glViewport(0, 0, w, h);
 
   assert(h > 0);
@@ -667,7 +693,6 @@ void GLRenderer::paintGL(bool random, cv::RNG &rng)
 {
 
   glfwMakeContextCurrent(m_window);
-  std::cout<<"--------- paintGL("<<random<<")\n";
 
   if (random) {
     
@@ -1047,13 +1072,16 @@ void
 GLRenderer::setBackgroundTexture(const cv::Mat &image)
 {
   if (image.empty()) {
-    std::cout<<"GLRenderer::setBackgroundTexture image.empty() !\n";
+    std::cerr<<"GLRenderer::setBackgroundTexture image.empty() !\n";
     return;
   }
 
   cv::Mat img = makeOpenGLImage(image);
 
   GL_CHECK_ERROR_ALWAYS();
+
+  glfwMakeContextCurrent(m_window);
+  releaseTexture(m_backgroundTextureId, m_backgroundSamplerId); //cf setTexture()
 
   glGenTextures(1, &m_backgroundTextureId);
   glBindTexture(GL_TEXTURE_2D, m_backgroundTextureId);

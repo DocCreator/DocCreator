@@ -2,8 +2,6 @@
 
 #include <iostream>
 
-#include <QDebug>
-
 #include "Document/DocumentController.hpp"
 #include "Utils/FontUtils.hpp" //computeBestLineSpacing
 #include "context/fontcontext.h"
@@ -89,15 +87,17 @@ buildDocumentWithWholeFont(DocumentController *ctrl)
     const Models::Character &ch = *(it.value());
     const QString &s = ch.getCharacterValue();
 
-    qDebug() << s << "\n";
-
     const Models::CharacterDataList &cdl = ch.getAllCharacterData();
     const int nbInstances = cdl.size();
 
+    //B: each character redrew the document, which makes all its items
+    // again (GraphicsTextBlockItem::draw()): a time in the square of the
+    // number of characters. It is drawn once, after the last.
     for (int i = 0; i < nbInstances; ++i) {
       const int id = cdl.at(i)->getId();
 
-      ctrl->addCharacter(s, id);
+      ctrl->addCharacter(s, id, false);
     }
   }
+  ctrl->update(); //redraws the document
 }

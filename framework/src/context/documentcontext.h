@@ -17,7 +17,8 @@ class FRAMEWORK_EXPORT DocumentContext
 public:
   static DocumentContext *instance();
 
-  DocumentContext();
+  DocumentContext(const DocumentContext &) = delete;
+  DocumentContext &operator=(const DocumentContext &) = delete;
 
   Doc::Document *getCurrentDocument();
   void setCurrentDocument(Doc::Document *document);
@@ -29,6 +30,10 @@ public:
   void setNewDocument();
 
 private:
+  //B: the constructor was public: another instance could be made, beside
+  // the one of instance(), that the application would not see
+  DocumentContext();
+
   static DocumentContext *_instance;
 
   Doc::Document *_currentDocument;

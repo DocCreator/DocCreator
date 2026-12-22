@@ -2,6 +2,8 @@
 
 #include "DocumentController.hpp"
 
+#include <algorithm>
+
 #include <QGraphicsPixmapItem>
 #include <QGraphicsSceneMouseEvent>
 #include <QPainter>
@@ -59,13 +61,33 @@ GraphicsComponentBlockItem::load()
   _pixmapItem = new QGraphicsPixmapItem();
   _pixmapItem->setParentItem(this);
 
-  //B: I don't understand this ???
-  const int width = docComponentBlock->width();
-  if (width == 0)
-    docComponentBlock->setWidth(docComponentBlock->width());
-  const int height = docComponentBlock->height();
-  if (height == 0)
-    docComponentBlock->setHeight(docComponentBlock->height());
+  /*
+    B: a block without a width (or a height) was given its own width (or
+    height), 0 again: the pixmap below was null, and nothing was drawn.
+    As GraphicsImageBlockItem does with its image, it is given the extent
+    of its components (their scanlines), from its position.
+  */
+  if (docComponentBlock->width() <= 0 || docComponentBlock->height() <= 0) {
+    int maxX = docComponentBlock->x();
+    int maxY = docComponentBlock->y();
+    for (Doc::DocZone *dz : docComponentBlock->getZones()) {
+      for (Doc::DocComponent *dc : dz->getComponents()) {
+        const Doc::Scanlines &sls = dc->getScanlines();
+        for (auto it = sls.constBegin(); it != sls.constEnd(); ++it) {
+          maxY = std::max(maxY, it.key());
+          for (const int x : it.value()) {
+            maxX = std::max(maxX, x);
+          }
+        }
+      }
+    }
+    if (docComponentBlock->width() <= 0) {
+      docComponentBlock->setWidth(maxX - docComponentBlock->x() + 1);
+    }
+    if (docComponentBlock->height() <= 0) {
+      docComponentBlock->setHeight(maxY - docComponentBlock->y() + 1);
+    }
+  }
 
   setRect(
     QRectF(0, 0, docComponentBlock->width(), docComponentBlock->height()));

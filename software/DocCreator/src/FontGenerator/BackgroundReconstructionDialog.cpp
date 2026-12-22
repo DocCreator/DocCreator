@@ -14,6 +14,13 @@ BackgroundReconstructionDialog::BackgroundReconstructionDialog(QWidget *parent)
   , ui(new Ui::BackgroundReconstructionDialog)
 {
   ui->setupUi(this);
+
+  //B: the slider was not connected (valueChanged() is not named after it,
+  // as the automatic connections of setupUi() want): it changed nothing.
+  // The preview is of the thumbnail, cheap enough for every tick.
+  max_text_area = ui->slider->value();
+  connect(ui->slider, &QSlider::valueChanged,
+          this, &BackgroundReconstructionDialog::valueChanged);
 }
 
 BackgroundReconstructionDialog::~BackgroundReconstructionDialog()
@@ -81,5 +88,8 @@ void
 BackgroundReconstructionDialog::valueChanged(int value)
 {
   max_text_area = value;
-  process(true);
+  //(not before the images are given)
+  if (!_smallOriginalImg.empty() && !_smallBinarizedImg.empty()) {
+    process(true);
+  }
 }

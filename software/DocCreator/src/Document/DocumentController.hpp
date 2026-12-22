@@ -55,7 +55,12 @@ public:
   /* Operations on document */
   void setCurrentBlock(Doc::Block *block);
 
-  void addCharacter(const QString &s, int id = -1);
+  /*
+    Adds the character @a s, its instance @a id (-1: one at random), and
+    redraws the document if @a redraw: a caller adding many redraws once,
+    after the last (cf update()).
+  */
+  void addCharacter(const QString &s, int id = -1, bool redraw = true);
   void addCharacters(const QList<QString> &charList);
   void addParagraph();
   void addTextBlock();

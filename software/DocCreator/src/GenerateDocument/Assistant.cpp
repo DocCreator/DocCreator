@@ -7314,8 +7314,15 @@ Assistant::do_shadow(const GenerationParameters &p,
 {
   const QString &outputImageDir = p.outputDir;
 
-  const int numDraws = p.shadowNumDraws;
-  for (int i = 0; i < numDraws; ++i) {
+  /*
+    B: each draw was written under the same name, without its index: only
+    the limit of 1 draw of the form (TirageShadow) kept them from
+    overwriting each other. But the shadow draws nothing at random: every
+    draw would give the same image. It is made once per border, if any is
+    asked for; the limit of the form has to stay 1, as the total of images
+    counts the draws.
+  */
+  if (p.shadowNumDraws > 0) {
     QImage picTmpShad;
 
     //some code duplication with Shadow_setPreview()

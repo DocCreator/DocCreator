@@ -88,11 +88,10 @@ main(int argc, char *argv[])
     return ok ? 0 : 1;
   }
 
-  w->show();
+  //setWindowState(windowState() | Qt::WindowFullScreen) is recommended
+  //instead, but gives no title bar on linux
+  w->showMaximized();
 
-  //    w->close();
-
-  a.exec();
-
-  return 0;
+  //B: the status of the event loop was ignored, and 0 returned
+  return a.exec();
 }

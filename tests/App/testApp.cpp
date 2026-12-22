@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
@@ -33,6 +34,7 @@
 #include "Degradations/BlurFilterDialog.hpp"
 #include "Degradations/BlurFilterQ.hpp"
 #include "Degradations/Distortion3DModel/src/GLWidget.hpp"
+#include "Degradations/Distortion3DModel/src/Mesh2SurfaceMesh.hpp"
 #include "Degradations/Distortion3DModel/src/MeshWindow.hpp"
 #include "Degradations/Distortion3DModel/src/RandomScreenshotsParamsDialog.hpp"
 #include "Degradations/GradientDomainDegradationDialog.hpp"
@@ -52,11 +54,14 @@
 #include "models/doc/docparagraph.h"
 #include "models/doc/docstring.h"
 #include "models/doc/doccharacter.h"
+#include "models/doc/doccomponent.h"
+#include "models/doc/doccomponentblock.h"
 #include "models/font.h"
 #include "VirtualKeyboard/ControlButtonView.hpp"
 #include "VirtualKeyboard/KeyboardView.hpp"
 #include "Degradations/HoleDegradationDialog.hpp"
 #include "Degradations/HoleDegradationQ.hpp"
+#include "Mesh.hpp" //makeSphereMesh()
 #include "FontEditor/FontEditorController.hpp"
 #include "FontEditor/FontEditorView.hpp"
 #include "Utils/RandomElement.hpp"
@@ -259,6 +264,29 @@ TEST_CASE("A change of font gives the text block a style of the document")
       ++numStyles;
   }
   REQUIRE(numStyles == 1);
+}
+
+TEST_CASE("A component block without a size gets the extent of its components")
+{
+  //B: a block of width (or height) 0 was given its own width, 0 again,
+  // and its pixmap was null
+  Doc::Document doc;
+  doc.add(new Doc::Page(&doc));
+  DocumentController controller(&doc);
+  DocumentView view(&controller);
+  GraphicView graphic(&controller, &view);
+  view.setGraphicView(&graphic);
+
+  auto block = new Doc::DocComponentBlock(&doc, 0, 0, 10, 20);
+  Doc::Scanlines scanlines;
+  scanlines[20] = { 10, 30 };
+  scanlines[25] = { 12, 40 };
+  block->add(new Doc::DocComponent(scanlines, 0, &doc));
+  doc.add(block);
+  view.drawElement(&doc, true);
+
+  REQUIRE(block->width() == 31);
+  REQUIRE(block->height() == 6);
 }
 
 TEST_CASE("Tab on the virtual keyboard inserts spaces")
@@ -926,6 +954,22 @@ TEST_CASE("RandomScreenshotsParamsDialog keeps theta inside +-pi/2")
   for (QDoubleSpinBox *spinBox : spinBoxes)
     spinBox->setValue(-10.);
   REQUIRE(dialog.getMinTheta() > -M_PI_2);
+}
+
+TEST_CASE("surfaceMesh2Mesh gives back every triangle")
+{
+  //B: the index of the triangle was not incremented: each face was
+  // written over the first, and the others stayed 0
+  const Mesh sphere = makeSphereMesh(1.f, 6, 8, false);
+  REQUIRE(sphere.numTriangles() > 2);
+  surface_mesh::Surface_mesh sm;
+  mesh2surfaceMesh(sphere, sm);
+  Mesh back;
+  surfaceMesh2Mesh(sm, back);
+  REQUIRE(back.numVertices() == sphere.numVertices());
+  REQUIRE(back.numTriangles() == sphere.numTriangles());
+  REQUIRE(std::equal(back.triangles.begin(), back.triangles.end(),
+                     sphere.triangles.begin()));
 }
 
 TEST_CASE("The texture matrix of the 3D window does not shear")

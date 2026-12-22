@@ -17,6 +17,7 @@
 #include <QHash>
 #include <QMessageBox>
 #include <QMouseEvent>
+#include <QSignalBlocker>
 #include <QTableView>
 #include <QTextStream>
 
@@ -765,16 +766,30 @@ OCRDialog::updateView()
   // Set the label
   setLetterLabel(m_currentLetter.label);
 
-  // Set the baseline value
-  ui->baselineSpinBox->setValue(m_currentLetter.baseline);
-
-  // Set the binarization threshold value
-  ui->binarizationSpinBox->setValue(m_currentLetter.binarization_step);
+  /*
+    B: the spin boxes were set with their signals on: a new value ran
+    on_baselineSpinBox_valueChanged(), which ran this function again from
+    the middle of it, and on_binarizationSpinBox_valueChanged(), which
+    binarized the letter again from its threshold, and ran this function
+    again too; so did the "smoothed" box, through on_smoothed_toggled().
+    They only show the values of the letter here.
+  */
+  {
+    const QSignalBlocker baselineBlocker(ui->baselineSpinBox);
+    const QSignalBlocker binarizationBlocker(ui->binarizationSpinBox);
+    // Set the baseline value
+    ui->baselineSpinBox->setValue(m_currentLetter.baseline);
+    // Set the binarization threshold value
+    ui->binarizationSpinBox->setValue(m_currentLetter.binarization_step);
+  }
 
   // Draw a rectangle on the image over the selected component
   cv::rectangle(thumb, m_currentLetter.rect, cv::Scalar(0, 0, 255), 3);
 
-  ui->smoothed->setChecked(m_currentLetter.checked);
+  {
+    const QSignalBlocker smoothedBlocker(ui->smoothed); //cf above
+    ui->smoothed->setChecked(m_currentLetter.checked);
+  }
 
   updateTableLetters();
   if (ui->tableLetters->currentRow()==-1 && ui->tableLetters->rowCount()>0)

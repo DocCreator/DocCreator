@@ -122,6 +122,13 @@ Shader::loadFromStrings(const std::string &vertexString,
     deleted at all. A shader deleted while attached is only flagged, and
     goes with its program.
   */
+  //B: loading another program left the previous one allocated
+  if (m_isValid) {
+    glDeleteProgram(m_programId);
+    m_programId = 0;
+    m_isValid = false;
+  }
+
   GLuint program = glCreateProgram();
 
   if (vertexString != "") {

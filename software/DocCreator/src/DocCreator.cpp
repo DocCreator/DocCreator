@@ -348,7 +348,9 @@ DocCreator::initialize()
 
   initializeFolders();
 
-  std::cout << " initializing : " << std::endl;
+  //B: the progress of the start was written on the standard output, where
+  // --self-test writes its report: it goes with the other messages
+  qDebug().noquote() << " initializing : ";
   _docController = nullptr;
   _fontController = nullptr;
   _keyboardController = nullptr;
@@ -361,39 +363,34 @@ DocCreator::initialize()
 
   _newFontID = 0;
   // Initialize font context
-  std::cout << " \t........Font context 1 " << std::endl;
+  qDebug().noquote() << " \t........Font context 1 ";
 
   QString fontpath =
     Core::ConfigurationManager::get(AppConfigMainGroup, AppConfigFontFolderKey)
       .toString();
-  std::cout << " \t........Font context 2 " << fontpath.toStdString()
-            << std::endl;
+  qDebug().noquote() << " \t........Font context 2 " << fontpath;
   QString fontext =
     Core::ConfigurationManager::get(AppConfigMainGroup, AppConfigFontExtKey)
       .toString();
-  std::cout << " \t........Font context 3 " << fontext.toStdString()
-            << std::endl;
+  qDebug().noquote() << " \t........Font context 3 " << fontext;
   Context::FontContext::instance()->initialize(fontpath, fontext);
   const QString defaultFont =
     Core::ConfigurationManager::get(AppConfigMainGroup, AppConfigDefaultFontKey)
       .toString();
-  std::cout << " \t........Font context 4 " << defaultFont.toStdString()
-            << std::endl;
+  qDebug().noquote() << " \t........Font context 4 " << defaultFont;
   Context::FontContext::instance()->setCurrentFont(defaultFont);
 
   //B:TODO: if paths are wrong, no font has been loaded ! It will core-dump later !
 
-  std::cout << " \t........Background" << std::endl;
+  qDebug().noquote() << " \t........Background";
   QString backgroundpath = Core::ConfigurationManager::get(
                              AppConfigMainGroup, AppConfigBackgdFolderKey)
                              .toString();
-  std::cout << "backgroundPath=" << backgroundpath.toStdString()
-            << " defaultBackgroundFile="
-            << Core::ConfigurationManager::get(AppConfigMainGroup,
-                                               AppConfigDefaultBackbg)
-                 .toString()
-                 .toStdString()
-            << std::endl;
+  qDebug().noquote() << "backgroundPath=" << backgroundpath
+                     << " defaultBackgroundFile="
+                     << Core::ConfigurationManager::get(AppConfigMainGroup,
+                                                        AppConfigDefaultBackbg)
+                          .toString();
   Context::BackgroundContext::initialize(backgroundpath);
   //the backgrounds imported, cf importBackground()
   Context::BackgroundContext::instance()->addImportedBackgrounds();
@@ -401,7 +398,7 @@ DocCreator::initialize()
     Core::ConfigurationManager::get(AppConfigMainGroup, AppConfigDefaultBackbg)
       .toString()); //B:TODO: why was-it commented on AntoineBilly version ???
 
-  std::cout << " \t........Keyboard ";
+  qDebug().noquote() << " \t........Keyboard ";
 
   _keyboard =
     QDir(Core::ConfigurationManager::get(AppConfigKeyBoardGroup,
@@ -410,26 +407,26 @@ DocCreator::initialize()
       .absoluteFilePath(Core::ConfigurationManager::get(
                           AppConfigKeyBoardGroup, AppConfigKbDefautlFormatKey)
                           .toString());
-  std::cout << _keyboard.toStdString() << "\n";
+  qDebug().noquote() << _keyboard;
 
-  std::cout << "\t ........ controller" << std::endl;
+  qDebug().noquote() << "\t ........ controller";
   createControllers();
-  std::cout << " \t........Create action" << std::endl;
+  qDebug().noquote() << " \t........Create action";
   createActions();
-  std::cout << " \t........menus" << std::endl;
+  qDebug().noquote() << " \t........menus";
   createMenus();
-  std::cout << " \t........toolbars" << std::endl;
+  qDebug().noquote() << " \t........toolbars";
   createToolBars();
-  std::cout << " \t........statusbar" << std::endl;
+  qDebug().noquote() << " \t........statusbar";
   createStatusBar();
-  std::cout << " \t........windows" << std::endl;
+  qDebug().noquote() << " \t........windows";
   createDockWindows();
-  std::cout << " \t........Font selector" << std::endl;
+  qDebug().noquote() << " \t........Font selector";
   createFontSelector();
-  std::cout << " \t........Background selector" << std::endl;
+  qDebug().noquote() << " \t........Background selector";
   createBackgroundSelector();
 
-  std::cout << " \t........Viewer" << std::endl;
+  qDebug().noquote() << " \t........Viewer";
   GraphicView *central = nullptr;
   if (_documentView != nullptr) {
     central = new GraphicView(_docController, _documentView);
@@ -439,16 +436,15 @@ DocCreator::initialize()
   setCentralWidget(central);
   setUnifiedTitleAndToolBarOnMac(true);
 
-  //setWindowState(windowState() | Qt::WindowFullScreen);
-  //recommanded instead of showMaximized()
-  //but no titlebar on linux
-  showMaximized();
+  //B: showMaximized() was called here, by the constructor: --self-test,
+  // which only checks the installation, and anything else that made the
+  // window, showed it. main() shows it.
 
   setWindowIcon(QIcon(QStringLiteral(":/images/appicon.png"))); //B: was relative to the current directory
 
-  std::cout << " \t........Update state" << std::endl;
+  qDebug().noquote() << " \t........Update state";
   update();
-  std::cout << " \t........Create new doc" << std::endl;
+  qDebug().noquote() << " \t........Create new doc";
   newDocument();
 }
 

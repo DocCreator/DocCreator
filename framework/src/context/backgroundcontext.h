@@ -19,7 +19,8 @@ public:
   static void initialize(const QString &path);
   static BackgroundContext *instance();
 
-  BackgroundContext();
+  BackgroundContext(const BackgroundContext &) = delete;
+  BackgroundContext &operator=(const BackgroundContext &) = delete;
 
   QString getCurrentBackground() const;
   QString getPath() const;
@@ -52,6 +53,10 @@ public:
   void restore(const State &state);
 
 private:
+  //B: the constructor was public: another instance could be made, beside
+  // the one of instance(), that the application would not see
+  BackgroundContext();
+
   void setPath(const QString &path);
 
 private:

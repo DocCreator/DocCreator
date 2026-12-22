@@ -23,8 +23,6 @@ class FRAMEWORK_EXPORT FontContext
 public:
   static FontContext *instance();
 
-  FontContext();
-
   void initialize(const QString &path, const QString &fileExtension);
 
   Models::Font *getCurrentFont();
@@ -64,6 +62,9 @@ public:
   void clear(); //B
 
 private:
+  //B: the constructor was public: another instance could be made, beside
+  // the one of instance(), that the application would not see
+  FontContext();
   FontContext(const FontContext &) = delete;
   FontContext &operator=(const FontContext &) = delete;
 

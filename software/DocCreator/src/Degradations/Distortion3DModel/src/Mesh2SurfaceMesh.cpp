@@ -119,10 +119,11 @@ surfaceMesh2Mesh(const surface_mesh::Surface_mesh &sm, Mesh &m)
     }
   }
 
+  //B: i was not incremented: every face was written over the first one
   i = 0;
   for (surface_mesh::Surface_mesh::Face_iterator fit = sm.faces_begin();
        fit != sm.faces_end();
-       ++fit) {
+       ++fit, ++i) {
     assert(sm.valence(*fit) == 3);
     surface_mesh::Surface_mesh::Vertex_around_face_circulator fvit =
       sm.vertices(*fit);

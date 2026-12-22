@@ -22,6 +22,12 @@ StructureDialog::StructureDialog(DocumentController *ctrl, QWidget *parent)
   , _ctrl(ctrl)
 {
   ui->setupUi(this);
+
+  //B: the slider detected the blocks of the whole page (dilations of its
+  // distance map) at every value it went through while it was dragged:
+  // the value is taken when it is released, or at once with the keyboard
+  // or the wheel
+  ui->horizontalSlider->setTracking(false);
 }
 
 StructureDialog::~StructureDialog()

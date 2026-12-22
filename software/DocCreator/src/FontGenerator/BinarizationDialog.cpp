@@ -18,6 +18,15 @@ BinarizationDialog::BinarizationDialog(QWidget *parent)
 {
   _ui->setupUi(this);
   _ui->originalLabel->installEventFilter(this);
+
+  //B: each slider binarized the whole page (with its morphology, cf
+  // Binarization::preProcess()) at every value it went through while it
+  // was dragged. The value is taken when the slider is released, or at
+  // once with the keyboard or the wheel.
+  for (QSlider *slider : { _ui->windowSlider, _ui->kernelSlider,
+                           _ui->backgroundSilder, _ui->enhancementSlider }) {
+    slider->setTracking(false);
+  }
 }
 
 BinarizationDialog::~BinarizationDialog()
