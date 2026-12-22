@@ -237,18 +237,18 @@ namespace lzham
       int flg = 0;
       switch (m_params.m_compression_level)
       {
-         case LZHAM_COMP_LEVEL_FASTEST:
+         case cCompressionLevelFastest:
          {
             flg = 0 << 6;
             break;
          }
-         case LZHAM_COMP_LEVEL_FASTER:
+         case cCompressionLevelFaster:
          {
             flg = 1 << 6;
             break;
          }
-         case LZHAM_COMP_LEVEL_DEFAULT:
-         case LZHAM_COMP_LEVEL_BETTER:
+         case cCompressionLevelDefault:
+         case cCompressionLevelBetter:
          {
             flg = 2 << 6;
             break;
@@ -1395,10 +1395,7 @@ namespace lzham
 
       const uint bytes_to_parse = parse_state.m_bytes_to_match;
 
-      const uint lookahead_start_ofs = m_accel.get_lookahead_pos() & m_accel.get_max_dict_size_mask();
-
       uint cur_dict_ofs = parse_state.m_start_ofs;
-      uint cur_lookahead_ofs = cur_dict_ofs - lookahead_start_ofs;
       uint cur_ofs = 0;
 
       state &approx_state = parse_state.m_initial_state;
@@ -1429,7 +1426,6 @@ namespace lzham
          uint match_len = dec.get_len();
          LZHAM_ASSERT(match_len <= max_admissable_match_len);
          cur_dict_ofs += match_len;
-         cur_lookahead_ofs += match_len;
          cur_ofs += match_len;
 
          if (parse_state.m_best_decisions.size() >= parse_state.m_max_greedy_decisions)

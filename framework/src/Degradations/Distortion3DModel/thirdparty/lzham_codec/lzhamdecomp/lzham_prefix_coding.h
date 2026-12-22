@@ -44,7 +44,7 @@ namespace lzham
             uint32* pCur_lookup = m_lookup;
             uint16* pCur_sorted_symbol_order = m_sorted_symbol_order;
 
-            memcpy(this, &rhs, sizeof(*this));
+            memcpy((void*)this, &rhs, sizeof(*this));
 
             if ((pCur_lookup) && (pCur_sorted_symbol_order) && (rhs.m_cur_lookup_size == m_cur_lookup_size) && (rhs.m_cur_sorted_symbol_order_size == m_cur_sorted_symbol_order_size))
             {

@@ -197,6 +197,7 @@ namespace lzham
       class executable_task
       {
       public:
+         virtual ~executable_task() {}
          virtual void execute_task(uint64 data, void* pData_ptr) = 0;
       };
 

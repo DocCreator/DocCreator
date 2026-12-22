@@ -153,7 +153,7 @@ namespace lzham
          c0 = c1;
          c1 = c2;
 
-         LZHAM_ASSERT(!m_hash_thread_index.size() || (m_hash_thread_index[h] != UINT8_MAX));
+         LZHAM_ASSERT(!m_hash_thread_index.size() || (m_hash_thread_index[h] != LZHAM_UINT8_MAX));
 
          // Only process those strings that this worker thread was assigned to - this allows us to manipulate multiple trees in parallel with no worries about synchronization.
          if (m_hash_thread_index.size() && (m_hash_thread_index[h] != thread_index))
@@ -432,7 +432,6 @@ namespace lzham
 
          uint next_thread_index = 0;
          const uint8* pDict = &m_dict[m_lookahead_pos & m_max_dict_size_mask];
-         uint num_unique_trigrams = 0;
 
          if (num_bytes >= 3)
          {
@@ -449,10 +448,8 @@ namespace lzham
 
                pDict++;
 
-               if (m_hash_thread_index[t] == UINT8_MAX)
+               if (m_hash_thread_index[t] == LZHAM_UINT8_MAX)
                {
-                  num_unique_trigrams++;
-
                   m_hash_thread_index[t] = static_cast<uint8>(next_thread_index);
                   if (++next_thread_index == m_max_helper_threads)
                         next_thread_index = 0;

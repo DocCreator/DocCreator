@@ -26,6 +26,13 @@ extern __inline__ __attribute__((__always_inline__,__gnu_inline__)) void lzham_y
 {
    __asm__ __volatile__("pause");
 }
+#elif defined(__GNUC__) && (defined(__aarch64__) || (defined(__arm__) && defined(__ARM_ARCH) && __ARM_ARCH >= 7))
+// (ARM, Apple silicon included: yield, the spin-wait hint x86's pause is;
+// ARMv7 and later only, older 32-bit ARM has no yield)
+LZHAM_FORCE_INLINE void lzham_yield_processor()
+{
+   __asm__ __volatile__("yield");
+}
 #elif LZHAM_PLATFORM_X360
 #define lzham_yield_processor() \
    YieldProcessor(); \
@@ -64,19 +71,27 @@ LZHAM_FORCE_INLINE void lzham_yield_processor()
    int vsprintf_s(char *buffer, size_t sizeOfBuffer, const char *format, va_list args);
 #endif
 
+// The match finder threads write their matches, then publish them with
+// atomic_exchange32(), which is only an acquire barrier with the GCC
+// built-ins: on ARM (Apple silicon included), the matches could be seen
+// after they are published, without the export barrier, and could be read
+// before their publication is, without the import barrier. These fences
+// emit no instruction on x86/x64, which needs none, and dmb on ARM.
 #if LZHAM_PLATFORM_X360
    #define LZHAM_MEMORY_EXPORT_BARRIER MemoryBarrier();
+#elif defined(__GNUC__)
+   #define LZHAM_MEMORY_EXPORT_BARRIER __atomic_thread_fence(__ATOMIC_RELEASE);
 #else
    // Barriers shouldn't be necessary on x86/x64.
-   // TODO: Should use __sync_synchronize() on other platforms that support GCC.
    #define LZHAM_MEMORY_EXPORT_BARRIER
 #endif
 
 #if LZHAM_PLATFORM_X360
    #define LZHAM_MEMORY_IMPORT_BARRIER MemoryBarrier();
+#elif defined(__GNUC__)
+   #define LZHAM_MEMORY_IMPORT_BARRIER __atomic_thread_fence(__ATOMIC_ACQUIRE);
 #else
    // Barriers shouldn't be necessary on x86/x64.
-   // TODO: Should use __sync_synchronize() on other platforms that support GCC.
    #define LZHAM_MEMORY_IMPORT_BARRIER
 #endif
 

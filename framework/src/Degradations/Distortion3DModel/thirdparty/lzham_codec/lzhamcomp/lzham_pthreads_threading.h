@@ -9,7 +9,8 @@
 #endif
 
 #ifdef __APPLE__
-   #include <libkern/OSAtomic.h>
+   // os_unfair_lock replaces OSSpinLock, deprecated since macOS 10.12
+   #include <os/lock.h>
 #endif
 
 #include <pthread.h>
@@ -160,10 +161,10 @@ namespace lzham
          }
       }
 
-      inline bool wait(uint32 milliseconds = UINT32_MAX)
+      inline bool wait(uint32 milliseconds = LZHAM_UINT32_MAX)
       {
          int status;
-         if (milliseconds == UINT32_MAX)
+         if (milliseconds == LZHAM_UINT32_MAX)
          {
             status = sem_wait(&m_sem);
          }
@@ -198,7 +199,7 @@ namespace lzham
    class spinlock
    {
    public:
-      inline spinlock() : m_lock(0)
+      inline spinlock() : m_lock(OS_UNFAIR_LOCK_INIT)
       {
       }
 
@@ -206,19 +207,21 @@ namespace lzham
       {
       }
 
+      // (unlocked by the thread that locked it, as os_unfair_lock requires:
+      // tsstack's functions lock and unlock)
       inline void lock()
       {
-         OSSpinLockLock(&m_lock);
+         os_unfair_lock_lock(&m_lock);
       }
 
       inline void unlock()
       {
-         OSSpinLockUnlock(&m_lock);
+         os_unfair_lock_unlock(&m_lock);
       }
 
    private:
 
-      OSSpinLock m_lock;
+      os_unfair_lock m_lock;
    };
 #else
    class spinlock
@@ -334,6 +337,7 @@ namespace lzham
       class executable_task
       {
       public:
+         virtual ~executable_task() {}
          virtual void execute_task(uint64 data, void* pData_ptr) = 0;
       };
 

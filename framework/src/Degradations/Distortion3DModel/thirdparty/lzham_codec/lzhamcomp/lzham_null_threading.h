@@ -23,7 +23,7 @@ namespace lzham
          (void)releaseCount, (void)pPreviousCount;
       }
 
-      inline bool wait(uint32 milliseconds = UINT32_MAX)
+      inline bool wait(uint32 milliseconds = LZHAM_UINT32_MAX)
       {
          (void)milliseconds;
          return true;
@@ -54,6 +54,7 @@ namespace lzham
       class executable_task
       {
       public:
+         virtual ~executable_task() {}
          virtual void execute_task(uint64 data, void* pData_ptr) = 0;
       };
 

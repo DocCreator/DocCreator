@@ -10,7 +10,11 @@ if(MSVC)
 else()	
 	set(WARNING_FLAGS "-Wall -Wextra")
 	set(DEBUG_FLAGS "-g")
-	set(RELEASE_FLAGS "-O3 -fomit-frame-pointer -fexpensive-optimizations")
+	set(RELEASE_FLAGS "-O3 -fomit-frame-pointer")
+	#GCC only: clang warned that it does not support it
+	if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+		set(RELEASE_FLAGS "${RELEASE_FLAGS} -fexpensive-optimizations")
+	endif()
 endif()
 
 add_subdirectory(lzhamdecomp)

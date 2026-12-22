@@ -201,6 +201,42 @@
    #endif
 
    #define LZHAM_NOTE_UNUSED(x) (void)x
+#elif defined(__linux__) && (defined(__aarch64__) || defined(__arm__)) && !defined(LZHAM_ANSI_CPLUSPLUS)
+   // --- Linux on ARM: as OSX on Apple silicon above, pthreads for threading,
+   // GCC built-ins for atomic ops, no unaligned loads. (It was built as
+   // vanilla ANSI-C/C++ below, without multi-threaded compression.)
+   #define LZHAM_PLATFORM_PC 0
+
+   #if defined(_LP64) || defined(__LP64__)
+      #define LZHAM_PLATFORM_PC_X64 0
+      #define LZHAM_64BIT_POINTERS 1
+      #define LZHAM_CPU_HAS_64BIT_REGISTERS 1
+   #else
+      #define LZHAM_PLATFORM_PC_X86 0
+      #define LZHAM_64BIT_POINTERS 0
+      #define LZHAM_CPU_HAS_64BIT_REGISTERS 0
+   #endif
+
+   #define LZHAM_USE_UNALIGNED_INT_LOADS 0
+
+   #if defined(__BYTE_ORDER__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+      #define LZHAM_BIG_ENDIAN_CPU 1
+   #else
+      #define LZHAM_LITTLE_ENDIAN_CPU 1
+   #endif
+
+   #define LZHAM_USE_PTHREADS_API 1
+   #define LZHAM_USE_GCC_ATOMIC_BUILTINS 1
+
+   #define LZHAM_RESTRICT
+
+   #if defined(__clang__)
+      #define LZHAM_FORCE_INLINE inline
+   #else
+      #define LZHAM_FORCE_INLINE inline __attribute__((__always_inline__,__gnu_inline__))
+   #endif
+
+   #define LZHAM_NOTE_UNUSED(x) (void)x
 #else
    #warning Building as vanilla ANSI-C/C++, multi-threaded compression is disabled! Please configure lzhamdecomp/lzham_core.h.
 
@@ -248,6 +284,11 @@ const bool c_lzham_big_endian_platform = !c_lzham_little_endian_platform;
 #include <stdarg.h>
 #include <memory.h>
 #include <limits.h>
+// (UINT16_MAX, UINT32_MAX, UINT64_MAX: LZHAM's own constants were renamed
+// LZHAM_UINT16_MAX & co., Visual Studio 2019 refusing them, but some code
+// still uses these names, now those of stdint.h, which nothing else
+// includes on Linux on ARM)
+#include <stdint.h>
 #include <algorithm>
 #include <errno.h>
 
