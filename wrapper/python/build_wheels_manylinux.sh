@@ -51,8 +51,15 @@ fi
 ### OpenCV, the modules the degradations use
 OPENCV_PREFIX="${BUILD_ROOT_DIR}/opencv-install"
 if [ ! -f "${OPENCV_PREFIX}/.built" ] ; then
-    curl -sSL -o opencv.tar.gz "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz"
-    echo "${OPENCV_SHA256}  opencv.tar.gz" | sha256sum -c -
+    #-f: an HTTP error fails, instead of saving its page to check; --retry:
+    #GitHub's archives sometimes fail transiently (a CI run failed the check
+    #below, although the SHA256 is the right one)
+    curl -fsSL --retry 5 --retry-delay 10 --retry-connrefused -o opencv.tar.gz \
+        "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz"
+    echo "${OPENCV_SHA256}  opencv.tar.gz" | sha256sum -c - || {
+        echo "opencv.tar.gz: $(wc -c < opencv.tar.gz) bytes, SHA256 $(sha256sum < opencv.tar.gz)" >&2
+        exit 1
+    }
     rm -rf "opencv-${OPENCV_VERSION}" opencv-build
     tar xzf opencv.tar.gz
     cmake -S "opencv-${OPENCV_VERSION}" -B opencv-build -G Ninja \

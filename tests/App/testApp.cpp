@@ -26,6 +26,7 @@
 #include <QLabel>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QPainter>
 #include <QPushButton>
 #include <QSlider>
 
@@ -1155,6 +1156,47 @@ TEST_CASE("OCRDialog initializes tesseract with the directory of the settings")
   OCRDialog wrong;
   wrong.setParameters(dir.path(), settings.language());
   REQUIRE_FALSE(wrong.init(makeImage(64, 64), makeImage(64, 64)));
+}
+
+/*
+  A run of OCRDialog that found no symbol kept the letter of the previous
+  run, whose rectangle was then taken in the new image: out of it, OpenCV
+  threw. It kept its alphabet too, read out of the new symbols (an assert
+  in Debug). And the view of an empty letter was made from empty images,
+  which only the Debug build of OpenCV asserts on (the black square above
+  has no symbol for tesseract 5.5).
+*/
+TEST_CASE("OCRDialog on a page without symbol after a page with symbols")
+{
+  const QString eng = QStringLiteral(TESSDATA_TEST_DIR "/eng.traineddata");
+  if (!QFileInfo::exists(eng)) {
+    SKIP("no " << eng.toStdString());
+  }
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  REQUIRE(QFile::copy(eng, QDir(dir.path()).filePath(QStringLiteral("eng.traineddata"))));
+
+  QImage text(600, 160, QImage::Format_RGB32);
+  text.fill(Qt::white);
+  {
+    QPainter painter(&text);
+    QFont font = painter.font();
+    font.setPixelSize(64);
+    painter.setFont(font);
+    painter.setPen(Qt::black);
+    painter.drawText(20, 110, QStringLiteral("Hello OCR"));
+  }
+  QImage blank(64, 64, QImage::Format_RGB32);
+  blank.fill(Qt::white);
+
+  OCRDialog ocr;
+  ocr.setParameters(dir.path(), QStringLiteral("eng"));
+  REQUIRE(ocr.init(text, text));
+  if (!ocr.hasSymbols()) {
+    SKIP("tesseract found no symbol in the text (no font?)");
+  }
+  REQUIRE(ocr.init(blank, blank));
+  REQUIRE_FALSE(ocr.hasSymbols());
 }
 
 int

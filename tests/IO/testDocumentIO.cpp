@@ -710,7 +710,9 @@ TEST_CASE( "Testing document XML loading, in any order" )
   a few MB, and the fuzzer of the loader timed out. They are appended at
   once now, in a time in n: 40,000 take less than half a second, and would
   take about 35 s the old way. The limit leaves room for the slow builds
-  (sanitizers, coverage).
+  (sanitizers, coverage), and more for the Debug build of Visual Studio
+  (_DEBUG: checked iterators, the Debug Qt), which took 23.6 s in CI: the
+  old way, in n^2, would take far longer there too.
 */
 TEST_CASE( "Testing the loading time of a long text block" )
 {
@@ -733,5 +735,9 @@ TEST_CASE( "Testing the loading time of a long text block" )
   REQUIRE( blocks.size() == 1 );
   REQUIRE( blocks.at(0)->getParagraphs().size() == numParagraphs );
   INFO( "loaded in " << seconds << " s" );
+#ifdef _DEBUG
+  REQUIRE( seconds < 120. );
+#else
   REQUIRE( seconds < 15. );
+#endif
 }

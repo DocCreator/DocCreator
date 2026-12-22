@@ -332,10 +332,9 @@ jobs:
           arch: win64_msvc2022_64
           cache: true
 
+      # cf. the action: ilammy/msvc-dev-cmd ran on Node.js 20
       - name: Set up the MSVC environment
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
-        with:
-          arch: x64
+        uses: ./.github/actions/msvc-dev-env
 
       - name: Cache the tesseract models
         if: ${{ !contains(matrix.cmake, 'BUILD_ONLY_DEGRADATIONS=ON') }}
@@ -559,10 +558,9 @@ jobs:
       - name: Install the python packages
         run: python -m pip install numpy pytest build setuptools wheel delvewheel
 
+      # cf. the action: ilammy/msvc-dev-cmd ran on Node.js 20
       - name: Set up the MSVC environment
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
-        with:
-          arch: x64
+        uses: ./.github/actions/msvc-dev-env
 
       - name: Configure
         run: >-
@@ -684,8 +682,13 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/opencv-src"
           cd "$RUNNER_TEMP/opencv-src"
-          curl -sSL -o opencv.tar.gz "https://github.com/opencv/opencv/archive/refs/tags/$OPENCV_VERSION.tar.gz"
-          echo "$OPENCV_SHA256  opencv.tar.gz" | shasum -a 256 -c -
+          # -f and --retry: as in wrapper/python/build_wheels_manylinux.sh
+          curl -fsSL --retry 5 --retry-delay 10 --retry-connrefused -o opencv.tar.gz \
+            "https://github.com/opencv/opencv/archive/refs/tags/$OPENCV_VERSION.tar.gz"
+          echo "$OPENCV_SHA256  opencv.tar.gz" | shasum -a 256 -c - || {
+            echo "opencv.tar.gz: $(wc -c < opencv.tar.gz) bytes, SHA256 $(shasum -a 256 < opencv.tar.gz)" >&2
+            exit 1
+          }
           tar xzf opencv.tar.gz
           cmake -S "opencv-$OPENCV_VERSION" -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$HOME/opencv" \

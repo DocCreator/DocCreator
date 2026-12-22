@@ -1,0 +1,41 @@
+name: MSVC developer environment
+description: >-
+  Sets the environment of the x64 Developer Command Prompt of the latest
+  Visual Studio for the next steps, as ilammy/msvc-dev-cmd did: that action
+  is no longer maintained, and runs on Node.js 20, deprecated on the
+  runners. Only the variables that vcvarsall.bat changes are exported.
+
+runs:
+  using: composite
+  steps:
+    - name: Set up the MSVC environment
+      shell: pwsh
+      run: |
+        $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+        $vs = & $vswhere -latest -products * `
+          -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+          -property installationPath
+        if (-not $vs) { throw "No Visual Studio with the x64 C++ tools" }
+        $vcvars = Join-Path $vs "VC\Auxiliary\Build\vcvarsall.bat"
+        Write-Output "Using $vcvars"
+
+        # The environment as vcvarsall.bat leaves it, one NAME=value per
+        # line. "call" first: cmd keeps the quotes of the path then.
+        $lines = cmd /c "call `"$vcvars`" x64 >NUL && set"
+        if ($LASTEXITCODE -ne 0) { throw "vcvarsall.bat failed ($LASTEXITCODE)" }
+        if (-not ($lines -match '^VCToolsInstallDir=')) {
+          throw "vcvarsall.bat did not set VCToolsInstallDir"
+        }
+
+        # The hashtable ignores the case of the names, as Windows does
+        # (Path and PATH).
+        $before = @{}
+        Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+        $count = 0
+        foreach ($line in $lines) {
+          if ($line -match '^([^=]+)=(.*)$' -and $before[$Matches[1]] -cne $Matches[2]) {
+            "$($Matches[1])=$($Matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+            $count++
+          }
+        }
+        Write-Output "$count variables set"

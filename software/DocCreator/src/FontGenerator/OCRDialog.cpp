@@ -304,6 +304,14 @@ OCRDialog::process()
 {
   m_font.clear();
   m_validatedFont.clear();
+  //B: a new run (init() called again) kept the letter of the previous
+  // image, and its alphabet and similar letters, indices in the previous
+  // symbols: with no symbol found, the rectangle of the letter, out of this
+  // image, made OpenCV throw in updateView(), and the alphabet was read
+  // there, out of the new symbols (an assert in Debug)
+  m_currentLetter = FontLetter();
+  m_alphabet.clear();
+  m_similarList.clear();
   updateOkButton(0);  
   
   cv::Mat src(Convertor::getCvMat(m_binarizedImg));
@@ -702,66 +710,78 @@ OCRDialog::updateView()
 {
   cv::Mat thumb = Convertor::getCvMat(m_originalImg);
 
-  // Draw the baseline on the thumbnail
-  cv::Mat image =
-    getImageFromMask(thumb(m_currentLetter.rect), m_currentLetter.mask);
+  /*
+    B: when tesseract finds no symbol (a page without text), the current
+    letter has an empty rectangle and mask: its views were made from empty
+    images, which the Debug build of OpenCV asserts on
+    (cv::Mat::elemSize()). There is no letter to show.
+  */
+  if (m_currentLetter.rect.empty()) {
+    ui->thumbnailImage->clear();
+    ui->thumbnailOriginalImage->clear();
+  }
+  else {
+    // Draw the baseline on the thumbnail
+    cv::Mat image =
+      getImageFromMask(thumb(m_currentLetter.rect), m_currentLetter.mask);
 
-  // (+ borders to display it clearer)
-  cv::copyMakeBorder(
-    image, image, 3, 3, 3, 3, cv::BORDER_CONSTANT, cv::Scalar(237, 237, 237));
+    // (+ borders to display it clearer)
+    cv::copyMakeBorder(
+      image, image, 3, 3, 3, 3, cv::BORDER_CONSTANT, cv::Scalar(237, 237, 237));
 
-  if (m_currentLetter.baseline > image.rows)
-    cv::copyMakeBorder(image,
-                       image,
-                       0,
-                       m_currentLetter.baseline - image.rows + 3,
-                       0,
-                       0,
-                       cv::BORDER_CONSTANT,
-                       cv::Scalar(237, 237, 237));
+    if (m_currentLetter.baseline > image.rows)
+      cv::copyMakeBorder(image,
+                         image,
+                         0,
+                         m_currentLetter.baseline - image.rows + 3,
+                         0,
+                         0,
+                         cv::BORDER_CONSTANT,
+                         cv::Scalar(237, 237, 237));
 
-  cv::line(image,
-           cv::Point(0, m_currentLetter.baseline + 3),
-           cv::Point(image.cols - 1, m_currentLetter.baseline + 3),
-           cv::Scalar(50, 220, 50),
-           1);
+    cv::line(image,
+             cv::Point(0, m_currentLetter.baseline + 3),
+             cv::Point(image.cols - 1, m_currentLetter.baseline + 3),
+             cv::Scalar(50, 220, 50),
+             1);
 
-  QImage img = Convertor::getQImage(image);
+    QImage img = Convertor::getQImage(image);
 
-  // Set the images
-  ui->thumbnailImage->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-  ui->thumbnailImage->setText(tr("thumbnail"));
-  ui->thumbnailImage->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
-  ui->thumbnailImage->setPixmap(QPixmap::fromImage(
-    img.scaled(200, 200, Qt::KeepAspectRatio, Qt::FastTransformation)));
+    // Set the images
+    ui->thumbnailImage->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    ui->thumbnailImage->setText(tr("thumbnail"));
+    ui->thumbnailImage->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+    ui->thumbnailImage->setPixmap(QPixmap::fromImage(
+      img.scaled(200, 200, Qt::KeepAspectRatio, Qt::FastTransformation)));
 
-  // Set the original image
-  cv::Mat ori_img = thumb(m_currentLetter.rect);
-  cv::copyMakeBorder(ori_img,
-                     ori_img,
-                     3,
-                     3,
-                     3,
-                     3,
-                     cv::BORDER_CONSTANT,
-                     cv::Scalar(237, 237, 237));
-
-  if (m_currentLetter.baseline > ori_img.rows) //B: was image.rows, already extended
+    // Set the original image
+    cv::Mat ori_img = thumb(m_currentLetter.rect);
     cv::copyMakeBorder(ori_img,
                        ori_img,
-                       0,
-                       m_currentLetter.baseline - ori_img.rows + 3,
-                       0,
-                       0,
+                       3,
+                       3,
+                       3,
+                       3,
                        cv::BORDER_CONSTANT,
                        cv::Scalar(237, 237, 237));
 
-  QImage ori_img2 = Convertor::getQImage(ori_img);
-  ui->thumbnailOriginalImage->setFrameStyle(QFrame::Panel | QFrame::Sunken);
-  ui->thumbnailOriginalImage->setText(tr("original thumbnail"));
-  ui->thumbnailOriginalImage->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
-  ui->thumbnailOriginalImage->setPixmap(QPixmap::fromImage(
-    ori_img2.scaled(200, 200, Qt::KeepAspectRatio, Qt::FastTransformation)));
+    if (m_currentLetter.baseline > ori_img.rows) //B: was image.rows, already extended
+      cv::copyMakeBorder(ori_img,
+                         ori_img,
+                         0,
+                         m_currentLetter.baseline - ori_img.rows + 3,
+                         0,
+                         0,
+                         cv::BORDER_CONSTANT,
+                         cv::Scalar(237, 237, 237));
+
+    QImage ori_img2 = Convertor::getQImage(ori_img);
+    ui->thumbnailOriginalImage->setFrameStyle(QFrame::Panel | QFrame::Sunken);
+    ui->thumbnailOriginalImage->setText(tr("original thumbnail"));
+    ui->thumbnailOriginalImage->setAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+    ui->thumbnailOriginalImage->setPixmap(QPixmap::fromImage(
+      ori_img2.scaled(200, 200, Qt::KeepAspectRatio, Qt::FastTransformation)));
+  }
 
   // Set the label
   setLetterLabel(m_currentLetter.label);
@@ -784,7 +804,8 @@ OCRDialog::updateView()
   }
 
   // Draw a rectangle on the image over the selected component
-  cv::rectangle(thumb, m_currentLetter.rect, cv::Scalar(0, 0, 255), 3);
+  if (! m_currentLetter.rect.empty())
+    cv::rectangle(thumb, m_currentLetter.rect, cv::Scalar(0, 0, 255), 3);
 
   {
     const QSignalBlocker smoothedBlocker(ui->smoothed); //cf above
