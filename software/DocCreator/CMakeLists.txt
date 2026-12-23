@@ -56,6 +56,13 @@ IF(BUILD_TESSERACT)
   SET(LEPTONICA_VERSION 1.87.0)
   SET(TESSERACT_VERSION 55)
 
+  #Tesseract is configured with the CMake that configures DocCreator, and
+  #5.5.6 asks for 3.22 or later: an older one would fail only at the build,
+  #in the middle of the external project.
+  IF(CMAKE_VERSION VERSION_LESS 3.22)
+    message(FATAL_ERROR "Building tesseract from its sources needs CMake 3.22 or later, this is CMake ${CMAKE_VERSION}: use a more recent CMake, or install tesseract (and its development files)")
+  ENDIF()
+
   
   # download tessdata
 
@@ -239,7 +246,8 @@ IF(BUILD_TESSERACT)
     #GIT_TAG 8081cae82ee5649cf28a61533aeedee2b4ce4964
     #GIT_TAG 5ad5325a0aa8effc47ca033625b6a51682f82767 #5.2.0
     #GIT_TAG 71af4542990adae6d9f31d6657068bc0139c6ec4 #5.3.1
-    GIT_TAG db0ec62f81b0737fbbe184d8fea40af5738f8eef #5.5.3
+    #GIT_TAG db0ec62f81b0737fbbe184d8fea40af5738f8eef #5.5.3
+    GIT_TAG fd17c671c51d6f752f5497345b8cd789297042a6 #5.5.6
     PREFIX ${PROJECT_BINARY_DIR}/tesseract
     ##CMAKE_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} -DLeptonica_DIR=${install_dir}/cmake -DCMAKE_INSTALL_PREFIX=${PROJECT_BINARY_DIR}/tesseract -DSTATIC=ON -DBUILD_TRAINING_TOOLS=OFF -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
     #CMAKE_ARGS -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE} -DLeptonica_DIR=${install_dir}/lib/cmake -DCMAKE_INSTALL_PREFIX=${PROJECT_BINARY_DIR}/tesseract -DSTATIC=ON -DSW_BUILD=OFF -DBUILD_TRAINING_TOOLS=OFF -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}

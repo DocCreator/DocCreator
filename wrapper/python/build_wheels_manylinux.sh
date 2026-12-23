@@ -33,9 +33,9 @@ BUILD_ROOT_DIR="${SRC_DIR}/BUILD_PYTHON${SUFFIX}"
 mkdir -p "${WHEELS_DIR}" "${BUILD_ROOT_DIR}"
 cd "${BUILD_ROOT_DIR}"
 
-OPENCV_VERSION=5.0.0
+OPENCV_VERSION=5.1.0
 #SHA256 of ${OPENCV_VERSION}.tar.gz: change it when the version changes
-OPENCV_SHA256=b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095
+OPENCV_SHA256=638c1dae7e37e45afea21aa217dc667ad7cf57acc66cdf652c074f1e0e5ad6d2
 JOBS=$(nproc)
 #the versions of the tools (pip install -c)
 CONSTRAINTS="${SRC_DIR}/wrapper/python/build-constraints.txt"

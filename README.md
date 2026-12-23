@@ -21,7 +21,7 @@ The program has the following dependencies :
 * **Tesseract** [optional] If Tesseract is not found on the system, it will be compiled from (provided) sources. 
 However, you will need to have network access during the configuration step to download tessdata, tesseract languages data.
 * **OSMesa** [optional] for OpenGL offscreen rendering for the 3D distortion model.
-* **CMake** (3.18 or later) is used for compilation configuration. Qt 6 asks for a more recent one (3.25 for Qt 6.12), and says so.
+* **CMake** (3.18 or later) is used for compilation configuration. Qt 6 asks for a more recent one (3.25 for Qt 6.12), and says so, as does building tesseract from its sources (3.22).
 * **Ninja** [optional]. On Windows in particular, it may be convenient to install ninja to build all from the command line. 
 * **git** (1.6.5 or later) [for tesseract download from CMake]
 * ***C++ compiler*** with C++17. This program should compile on linux (with gcc & clang), Mac OS (with clang) and Microsoft Windows 10 or 11 (with Visual Studio 2019, 2022 or 2026: Qt 6 needs 2019 or later).
@@ -79,7 +79,7 @@ Binary packages of Ninja are available from https://github.com/ninja-build/ninja
 
 ### macOS
 
-DocCreator builds on Intel and Apple silicon Macs with Apple clang. It is tested on macOS 27 (Apple silicon) with Qt 6.12 and OpenCV 5.0.0, and on macOS 15 by the continuous integration.
+DocCreator builds on Intel and Apple silicon Macs with Apple clang. It is tested on macOS 27 (Apple silicon) with Qt 6.12 and OpenCV 5.1.0, and on macOS 15 by the continuous integration.
 You need the Xcode command line tools (`xcode-select --install`) and CMake (see below).
 
 #### With Homebrew
@@ -97,7 +97,7 @@ Homebrew installs each Qt module in its own prefix, which macdeployqt does not h
 Install Qt with the Qt installer (see "Qt" below), for example in `~/Qt/6.12.0/macos`.
 Build OpenCV from sources (see "OpenCV from sources" below). With OpenCV 5, the following command configures a minimal version compatible with DocCreator:
 ```
-cmake -S opencv-5.0.0 -B build-opencv -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=<OPENCV_PREFIX> -DBUILD_LIST=core,imgproc,imgcodecs,highgui,photo,geometry,videoio -DBUILD_DOCS=OFF -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF -DBUILD_JAVA=OFF -DWITH_CUDA=OFF -DWITH_FFMPEG=OFF -DWITH_OPENCL=OFF -DWITH_OPENEXR=OFF -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_WEBP=OFF -DWITH_AVIF=OFF -DWITH_EIGEN=OFF -DWITH_PROTOBUF=OFF -DWITH_VTK=OFF -DPYTHON3_EXECUTABLE="" -DPYTHON2_EXECUTABLE="" -DBUILD_ZLIB=ON -DBUILD_PNG=ON -DBUILD_JPEG=ON -DBUILD_TIFF=ON
+cmake -S opencv-5.1.0 -B build-opencv -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=<OPENCV_PREFIX> -DBUILD_LIST=core,imgproc,imgcodecs,highgui,photo,geometry,videoio -DBUILD_DOCS=OFF -DBUILD_TESTS=OFF -DBUILD_PERF_TESTS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_opencv_apps=OFF -DBUILD_JAVA=OFF -DWITH_CUDA=OFF -DWITH_FFMPEG=OFF -DWITH_OPENCL=OFF -DWITH_OPENEXR=OFF -DWITH_OPENJPEG=OFF -DWITH_JASPER=OFF -DWITH_WEBP=OFF -DWITH_AVIF=OFF -DWITH_EIGEN=OFF -DWITH_PROTOBUF=OFF -DWITH_VTK=OFF -DPYTHON3_EXECUTABLE="" -DPYTHON2_EXECUTABLE="" -DBUILD_ZLIB=ON -DBUILD_PNG=ON -DBUILD_JPEG=ON -DBUILD_TIFF=ON
 cmake --build build-opencv
 cmake --install build-opencv
 ```

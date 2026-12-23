@@ -21,8 +21,8 @@
                             "-DWITH_PROTOBUF=OFF", "-DWITH_IPP=OFF", "-DWITH_ADE=OFF"],
             "sources": [
                 { "type": "archive",
-                  "url": "https://github.com/opencv/opencv/archive/refs/tags/5.0.0.tar.gz",
-                  "sha256": "b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095" }
+                  "url": "https://github.com/opencv/opencv/archive/refs/tags/5.1.0.tar.gz",
+                  "sha256": "638c1dae7e37e45afea21aa217dc667ad7cf57acc66cdf652c074f1e0e5ad6d2" }
             ]
         },
         {
@@ -47,8 +47,8 @@
             "post-install": ["install -Dm644 eng.traineddata fra.traineddata -t ${FLATPAK_DEST}/share/tessdata"],
             "sources": [
                 { "type": "archive",
-                  "url": "https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.3.tar.gz",
-                  "sha256": "9218e62793116d42a9f6d14cd9348518b27f382096eea3d0f2d1a24616bb5884" },
+                  "url": "https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.6.tar.gz",
+                  "sha256": "0344a7f4dee60cb59aa3898537db71e704657e7ed5d1ab3d4abf21f15c8a6cdd" },
                 { "type": "file",
                   "url": "https://github.com/tesseract-ocr/tessdata_best/raw/e12c65a915945e4c28e237a9b52bc4a8f39a0cec/eng.traineddata",
                   "sha256": "8280aed0782fe27257a68ea10fe7ef324ca0f8d85bd2fd145d1c2b560bcb66ba" },
