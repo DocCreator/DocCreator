@@ -83,6 +83,12 @@ BinarizationDialog::setOriginalImage(const QImage &img)
 void
 BinarizationDialog::process()
 {
+  //B: a slider moved before the image was given binarized an empty image:
+  // OpenCV threw through the slot, which terminated the program (the
+  // application gives the image first)
+  if (_originalImg.empty()) {
+    return;
+  }
 
   cv::Mat mat;
   if (_background_checked) {

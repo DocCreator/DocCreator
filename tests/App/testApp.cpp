@@ -13,25 +13,36 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <functional>
+#include <set>
+#include <vector>
 
+#include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QGraphicsScene>
+#include <QGraphicsSceneMouseEvent>
+#include <QHBoxLayout>
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QPointer>
 #include <QLabel>
 #include <QKeyEvent>
 #include <QLineEdit>
+#include <QListView>
 #include <QPainter>
 #include <QPushButton>
+#include <QSet>
 #include <QSlider>
+#include <QSpinBox>
 
 #include "Assistant.hpp"
 #include "Degradations/BleedThroughQ.hpp"
+#include "Degradations/BleedThroughParametersDialog.hpp"
 #include "Degradations/BlurFilterDialog.hpp"
 #include "Degradations/BlurFilterQ.hpp"
 #include "Degradations/Distortion3DModel/src/GLWidget.hpp"
@@ -44,10 +55,17 @@
 #include "Document/DocumentToXMLExporter.hpp"
 #include "Document/DocumentView.hpp"
 #include "Document/GraphicView.hpp"
+#include "Document/GraphicsTextBlockItem.hpp"
+#include "FontGenerator/BackgroundReconstructionDialog.hpp"
+#include "FontGenerator/BinarizationDialog.hpp"
 #include "FontGenerator/Binarization.hpp"
+#include "FontGenerator/StructureDialog.hpp"
+#include "FontGenerator/FontDocumentGenerator.hpp"
 #include "FontGenerator/OCRDialog.hpp"
 #include "FontGenerator/OCRSettingsDialog.hpp"
 #include "FontGenerator/StructureDetection.hpp"
+#include "context/appcontext.h"
+#include "context/backgroundcontext.h"
 #include "context/documentcontext.h"
 #include "models/doc/document.h"
 #include "models/doc/docstyle.h"
@@ -58,6 +76,7 @@
 #include "models/doc/doccomponent.h"
 #include "models/doc/doccomponentblock.h"
 #include "models/font.h"
+#include "VirtualKeyboard/CharacterButtonView.hpp"
 #include "VirtualKeyboard/ControlButtonView.hpp"
 #include "VirtualKeyboard/KeyboardView.hpp"
 #include "Degradations/HoleDegradationDialog.hpp"
@@ -290,6 +309,78 @@ TEST_CASE("A component block without a size gets the extent of its components")
   REQUIRE(block->height() == 6);
 }
 
+namespace {
+
+  /*
+    A document with a text block whose paragraph has a style of the font
+    @a fontName, with a controller and its views.
+  */
+  struct StyledTextBlock
+  {
+    explicit StyledTextBlock(const QString &fontName)
+    {
+      doc.add(new Doc::Page(&doc));
+      view.setGraphicView(&graphic);
+      controller.addTextBlock(10, 10, 200, 80);
+      style = new Doc::DocStyle(fontName, fontName);
+      doc.addStyle(style);
+      doc.add(new Doc::DocParagraph(&doc));
+      block = doc.currentPage()->getTextBlocks().first();
+      block->changeStyle(style);
+      REQUIRE(block->getStyle() == style);
+      view.drawElement(&doc, true);
+    }
+
+    Doc::Document doc;
+    DocumentController controller{ &doc };
+    DocumentView view{ &controller };
+    GraphicView graphic{ &controller, &view };
+    Doc::DocStyle *style = nullptr;
+    Doc::DocTextBlock *block = nullptr;
+  };
+
+} //namespace
+
+TEST_CASE("The text offset and a click in a text block without a font loaded")
+{
+  //B: the name of the current font was read where no font may be loaded:
+  // getCurrentFont() was null, and dereferenced
+  Context::FontContext *fonts = Context::FontContext::instance();
+  fonts->clear();
+  REQUIRE(fonts->getCurrentFont() == nullptr);
+  StyledTextBlock t(QStringLiteral("notLoaded"));
+
+  SECTION("DocumentController::setOffset")
+  {
+    t.doc.currentPage()->setCurrentBlock(t.block);
+    REQUIRE_NOTHROW(t.controller.setOffset(0));
+    REQUIRE(t.block->offset() == 0);
+    REQUIRE(fonts->getCurrentFont() == nullptr); //not loaded: none chosen
+  }
+
+  SECTION("GraphicsTextBlockItem::mouseReleaseEvent")
+  {
+    QGraphicsScene *scene = t.graphic.scene();
+    REQUIRE(scene != nullptr);
+    GraphicsTextBlockItem *item = nullptr;
+    for (QGraphicsItem *i : scene->items())
+      if (auto textItem = dynamic_cast<GraphicsTextBlockItem *>(i))
+        item = textItem;
+    REQUIRE(item != nullptr);
+    const QPointF inside = item->boundingRect().center();
+    for (const QEvent::Type type : { QEvent::GraphicsSceneMousePress,
+                                     QEvent::GraphicsSceneMouseRelease }) {
+      QGraphicsSceneMouseEvent event(type);
+      event.setButton(Qt::LeftButton);
+      event.setButtons(type == QEvent::GraphicsSceneMousePress ? Qt::LeftButton : Qt::NoButton);
+      event.setPos(inside);
+      event.setScenePos(item->mapToScene(inside));
+      scene->sendEvent(item, &event);
+    }
+    REQUIRE(fonts->getCurrentFont() == nullptr);
+  }
+}
+
 TEST_CASE("Tab on the virtual keyboard inserts spaces")
 {
   //B: the tab character was added as a character of the font, which has
@@ -322,6 +413,67 @@ TEST_CASE("Tab on the virtual keyboard inserts spaces")
   fonts->clear();
   REQUIRE(!text.isEmpty());
   REQUIRE(text.trimmed().isEmpty());
+}
+
+TEST_CASE("The virtual keyboard types the character of the key, whatever its mode")
+{
+  //B: the button of the key was clicked, which typed its character in the
+  // mode of the keyboard, set by Shift only: with Caps Lock, "A" typed "a"
+  Doc::Document doc;
+  doc.add(new Doc::Page(&doc));
+  DocumentController controller(&doc);
+  DocumentView view(&controller);
+  GraphicView graphic(&controller, &view);
+  view.setGraphicView(&graphic);
+  controller.addTextBlock(10, 10, 200, 50);
+
+  Context::FontContext *fonts = Context::FontContext::instance();
+  fonts->clear();
+  auto font = new Models::Font(QStringLiteral("caseFont"));
+  font->addCharacter(QStringLiteral("a"), new Models::CharacterData(makeImage(6, 10), 0));
+  font->addCharacter(QStringLiteral("A"), new Models::CharacterData(makeImage(6, 12), 1));
+  REQUIRE(fonts->addFont(font));
+  fonts->setCurrentFont(QStringLiteral("caseFont"));
+
+  KeyboardView keyboard;
+  keyboard.setDocumentController(&controller);
+  //it types in the active controller, which is given back, even on a
+  //failure: a later test would use the controller destroyed here
+  struct ActiveController
+  {
+    explicit ActiveController(Mvc::IController *c)
+      : previous(Context::AppContext::instance()->getActiveController())
+    {
+      Context::AppContext::instance()->setActiveController(c);
+    }
+    ~ActiveController() { Context::AppContext::instance()->setActiveController(previous); }
+    Mvc::IController *const previous;
+  } active(&controller);
+  auto button = new CharacterButtonView(&keyboard);
+  button->addModeCharacter(LowerCase, 'a');
+  button->addModeCharacter(UpperCase, 'A');
+  keyboard.addCharButtonView(button);
+  //each key gives the character of the font of the same code
+  button->addKeyboardCodesMapToFontCodesValues('a', 'a');
+  button->addKeyboardCodesMapToFontCodesValues('A', 'A');
+
+  const auto typed = [&doc] {
+    QString text;
+    for (Doc::DocParagraph *paragraph : doc.currentPage()->getTextBlocks().first()->getParagraphs())
+      for (Doc::DocString *string : paragraph->getStrings())
+        for (Doc::DocCharacter *character : string->getCharacters())
+          if (character->getDisplay() != QLatin1String("\n")) //of the paragraph
+            text += character->getDisplay();
+    return text;
+  };
+  //Caps Lock: the key A, no Shift, and the text "A"
+  QKeyEvent capsA(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, QStringLiteral("A"));
+  QCoreApplication::sendEvent(&keyboard, &capsA);
+  QKeyEvent a(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier, QStringLiteral("a"));
+  QCoreApplication::sendEvent(&keyboard, &a);
+  const QString text = typed();
+  fonts->clear();
+  REQUIRE(text.toStdString() == "Aa");
 }
 
 TEST_CASE("The properties panel sets only valid values that change")
@@ -549,6 +701,433 @@ TEST_CASE("Assistant::imageBasenames are unique among the input images")
   REQUIRE(Assistant::imageBasenames(pics) == expected);
 }
 
+namespace {
+
+  //The wizard, with the protected members the tests call
+  struct TestAssistant : public Assistant
+  {
+    using Assistant::Assistant;
+    using Assistant::readGenerationParameters;
+    //the previews
+    using Assistant::BleedThrough_nbIterationsMaxChanged;
+    using Assistant::BleedThrough_nbIterationsMinChanged;
+    using Assistant::Blur_CheckedPattern1;
+    using Assistant::Blur_CheckedPattern2;
+    using Assistant::Blur_CheckedPattern3;
+    using Assistant::Blur_CheckedPattern4;
+    using Assistant::Blur_CheckedPattern5;
+    using Assistant::Blur_CheckedPattern6;
+    using Assistant::Blur_PageChanged;
+    using Assistant::Hole_updatePreview;
+    using Assistant::Phantom_OptionCheckedPhant;
+    using Assistant::Shadow_setPreview;
+    using Assistant::Shadow_setupGUIImages;
+    //the generation
+    using Assistant::Hole_parameters;
+    using Assistant::do_ElasticDeformation;
+    using Assistant::do_Noise;
+    using Assistant::do_hole;
+    using Assistant::nbWriteErrors;
+    //the pages
+    using Assistant::initializePage;
+
+    //@return the id of the page of object name @a name, or -1
+    int pageId(const QString &name) const
+    {
+      for (const int id : pageIds())
+        if (page(id)->objectName() == name)
+          return id;
+      return -1;
+    }
+  };
+
+  /*
+    A configuration of its own in @a dir, with an empty meshes folder.
+    @a owner deletes the settings: it must be declared after @a dir, so
+    that they are deleted before the directory (deleted after it, they
+    would make it again, to be written there).
+  */
+  void
+  initializeTestSettings(const QTemporaryDir &dir, QObject &owner)
+  {
+    REQUIRE(dir.isValid());
+    Core::ConfigurationManager::initialize(QDir(dir.path()).filePath(QStringLiteral("test.ini")), &owner);
+    Core::ConfigurationManager::set(AppConfigMainGroup, AppConfigMeshFolderKey, dir.path());
+  }
+
+  //Writes @a n images of @a size in the new folder @a name of @a dir
+  QString
+  makeImageFolder(const QTemporaryDir &dir, const QString &name, int n,
+                  QSize size = QSize(120, 90))
+  {
+    const QString folder = QDir(dir.path()).filePath(name);
+    REQUIRE(QDir().mkpath(folder));
+    for (int i = 0; i < n; ++i) {
+      QImage img(size, QImage::Format_RGB32);
+      img.fill(qRgb(40 * i, 200, 255 - 40 * i));
+      REQUIRE(img.save(QDir(folder).filePath(QStringLiteral("img%1.png").arg(i))));
+    }
+    return folder;
+  }
+
+} //namespace
+
+TEST_CASE("The wizard gives the elastic deformations the border chosen")
+{
+  //B: "Reflect101" gave the border "Reflect", in both combo boxes
+  QTemporaryDir dir;
+  QObject settingsOwner;
+  initializeTestSettings(dir, settingsOwner);
+  TestAssistant assistant(nullptr);
+  using Border = dc::ElasticDeformation::BorderReplication;
+  const std::vector<std::pair<QString, Border>> expected = {
+    { QStringLiteral("Black"), Border::BLACK },
+    { QStringLiteral("Replicate"), Border::REPLICATE },
+    { QStringLiteral("Reflect"), Border::REFLECT },
+    { QStringLiteral("Wrap"), Border::WRAP },
+    { QStringLiteral("Reflect101"), Border::REFLECT101 }
+  };
+  for (const char *name : { "BorderElasticDeformation1CB", "BorderElasticDeformation2CB" }) {
+    auto combo = assistant.findChild<QComboBox *>(QString::fromLatin1(name));
+    REQUIRE(combo != nullptr);
+    REQUIRE(combo->count() == static_cast<int>(expected.size()));
+    for (const auto &e : expected) {
+      INFO(name << " " << e.first.toStdString());
+      const int index = combo->findText(e.first);
+      REQUIRE(index >= 0);
+      combo->setCurrentIndex(index);
+      const GenerationParameters p = assistant.readGenerationParameters();
+      const Border b = (QByteArray(name) == "BorderElasticDeformation1CB") ? p.elastic1BorderMode : p.elastic2BorderMode;
+      REQUIRE(b == e.second);
+    }
+  }
+}
+
+TEST_CASE("The wizard's character and bleed-through sliders give what they show")
+{
+  //B: the character slider showed 2, its label 1, and the generation used
+  // 1; the bleed-through sliders went down to 0 iterations
+  QTemporaryDir dir;
+  QObject settingsOwner;
+  initializeTestSettings(dir, settingsOwner);
+  const QString images = makeImageFolder(dir, QStringLiteral("images"), 2);
+  TestAssistant assistant(nullptr);
+  //the images of the previews, as the wizard has them on these pages
+  auto button = assistant.findChild<QPushButton *>(QStringLiteral("btnChooseInputImageDir"));
+  REQUIRE(button != nullptr);
+  chooseFolder(button, images);
+
+  const auto params = [&assistant](const QString &name) {
+    const GenerationParameters p = assistant.readGenerationParameters();
+    if (name == QLatin1String("CharMin")) return p.charMin;
+    if (name == QLatin1String("CharMax")) return p.charMax;
+    if (name == QLatin1String("BleedMin")) return p.bleedMin;
+    return p.bleedMax;
+  };
+  for (const QString name : { QStringLiteral("CharMin"), QStringLiteral("CharMax"),
+                              QStringLiteral("BleedMin"), QStringLiteral("BleedMax") }) {
+    INFO(name.toStdString());
+    auto slider = assistant.findChild<QSlider *>(name);
+    auto label = assistant.findChild<QLabel *>(name + QStringLiteral("Value"));
+    REQUIRE(slider != nullptr);
+    REQUIRE(label != nullptr);
+    REQUIRE(slider->minimum() >= 1);
+    //as built
+    REQUIRE(label->text().toStdString() == std::to_string(slider->value()));
+    REQUIRE(params(name) == slider->value());
+    //at both ends
+    for (const int v : { slider->minimum(), slider->maximum() }) {
+      slider->setValue(v);
+      REQUIRE(label->text().toStdString() == std::to_string(v));
+      REQUIRE(params(name) == v);
+    }
+  }
+}
+
+TEST_CASE("The wizard unchecks the bleed-through without a verso")
+{
+  //B: the box was disabled with fewer than two input images, but stayed
+  // checked, and the generation took the image as its own verso
+  QTemporaryDir dir;
+  QObject settingsOwner;
+  initializeTestSettings(dir, settingsOwner);
+  const QString two = makeImageFolder(dir, QStringLiteral("two"), 2);
+  const QString one = makeImageFolder(dir, QStringLiteral("one"), 1);
+  TestAssistant assistant(nullptr);
+  auto button = assistant.findChild<QPushButton *>(QStringLiteral("btnChooseInputImageDir"));
+  auto check = assistant.findChild<QCheckBox *>(QStringLiteral("CheckBleed"));
+  REQUIRE(button != nullptr);
+  REQUIRE(check != nullptr);
+
+  chooseFolder(button, two);
+  REQUIRE(check->isEnabled());
+  check->setChecked(true);
+  REQUIRE(assistant.readGenerationParameters().bleedEnable);
+
+  chooseFolder(button, one);
+  REQUIRE_FALSE(check->isEnabled());
+  REQUIRE_FALSE(check->isChecked());
+  REQUIRE_FALSE(assistant.readGenerationParameters().bleedEnable);
+
+  //two images again: it can be checked again
+  chooseFolder(button, two);
+  REQUIRE(check->isEnabled());
+}
+
+TEST_CASE("The wizard's previews without an image that can be read")
+{
+  //B: the previews of the blur, holes, shadow, phantom characters and
+  // bleed-through were computed from a null image when no input image
+  // could be read: the degradations threw through the slots, which
+  // terminated the program (or the hole scales were infinite)
+  QTemporaryDir dir;
+  QObject settingsOwner;
+  initializeTestSettings(dir, settingsOwner);
+  const QString folder = QDir(dir.path()).filePath(QStringLiteral("unreadable"));
+  REQUIRE(QDir().mkpath(folder));
+  for (const char *name : { "a.png", "b.png" }) {
+    QFile file(QDir(folder).filePath(QString::fromLatin1(name)));
+    REQUIRE(file.open(QFile::WriteOnly));
+    file.write("not an image");
+  }
+  //a box (a degradation that failed) is closed, and said below, so that
+  //it does not wait
+  QStringList boxes;
+  QTimer closer;
+  QObject::connect(&closer, &QTimer::timeout, [&boxes] {
+    if (auto box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+      boxes << box->text();
+      box->close();
+    }
+  });
+  closer.start(50);
+
+  TestAssistant assistant(nullptr);
+  auto button = assistant.findChild<QPushButton *>(QStringLiteral("btnChooseInputImageDir"));
+  REQUIRE(button != nullptr);
+  chooseFolder(button, folder);
+
+  REQUIRE_NOTHROW(assistant.Shadow_setupGUIImages());
+  for (const dc::ShadowBinding::Border border : { dc::ShadowBinding::Border::TOP,
+                                                  dc::ShadowBinding::Border::RIGHT,
+                                                  dc::ShadowBinding::Border::BOTTOM,
+                                                  dc::ShadowBinding::Border::LEFT }) {
+    REQUIRE_NOTHROW(assistant.Shadow_setPreview(border));
+  }
+  REQUIRE_NOTHROW(assistant.Phantom_OptionCheckedPhant());
+  REQUIRE_NOTHROW(assistant.BleedThrough_nbIterationsMinChanged());
+  REQUIRE_NOTHROW(assistant.BleedThrough_nbIterationsMaxChanged());
+  auto blurPage = assistant.findChild<QCheckBox *>(QStringLiteral("BlurPage"));
+  REQUIRE(blurPage != nullptr);
+  blurPage->setChecked(true);
+  REQUIRE_NOTHROW(assistant.Blur_PageChanged());
+  for (int i = 1; i <= 6; ++i) {
+    auto pattern = assistant.findChild<QCheckBox *>(QStringLiteral("CheckPattern%1").arg(i));
+    REQUIRE(pattern != nullptr);
+    pattern->setChecked(true); //no signal: clicked() makes the preview
+  }
+  REQUIRE_NOTHROW(assistant.Blur_CheckedPattern1());
+  REQUIRE_NOTHROW(assistant.Blur_CheckedPattern2());
+  REQUIRE_NOTHROW(assistant.Blur_CheckedPattern3());
+  REQUIRE_NOTHROW(assistant.Blur_CheckedPattern4());
+  REQUIRE_NOTHROW(assistant.Blur_CheckedPattern5());
+  REQUIRE_NOTHROW(assistant.Blur_CheckedPattern6());
+  REQUIRE_NOTHROW(assistant.Hole_updatePreview());
+  closer.stop();
+  //no degradation failed: none was tried
+  INFO(boxes.join(QStringLiteral(" | ")).toStdString());
+  REQUIRE(boxes.isEmpty());
+}
+
+TEST_CASE("The wizard's generation makes the holes of its parameters")
+{
+  //B: the worker thread read the hole types, sizes and patterns from the
+  // wizard, which the GUI thread changes: it reads those of the parameters
+  // read before
+  QTemporaryDir dir;
+  QObject settingsOwner;
+  initializeTestSettings(dir, settingsOwner);
+  TestAssistant assistant(nullptr);
+  //the wizard has no hole selected
+  const HoleParameters gui = assistant.Hole_parameters();
+  REQUIRE_FALSE(gui.center);
+  REQUIRE_FALSE(gui.corner);
+  REQUIRE_FALSE(gui.border);
+
+  GenerationParameters p;
+  p.outputDir = QDir(dir.path()).filePath(QStringLiteral("out")) + QLatin1Char('/');
+  REQUIRE(QDir().mkpath(p.outputDir));
+  p.holeEnable = true;
+  p.holeNumDraws = 6;
+  p.holeColor = Qt::black;
+  HoleParameters &h = p.holeParameters;
+  h.center = true;
+  h.centerMin = 1;
+  h.centerMax = 2;
+  h.centerSizes[0] = h.centerSizes[1] = h.centerSizes[2] = true;
+  //the patterns that fit in the page: a bigger one can show only the
+  //paper around its hole
+  QImage recto(600, 600, QImage::Format_RGB32);
+  recto.fill(Qt::white);
+  const QDir patterns(QStringLiteral(DATA_TEST_DIR "/Image/holePatterns/centerHoles"));
+  for (const QString &name : patterns.entryList({ QStringLiteral("*.png") }, QDir::Files)) {
+    const QSize size = QImage(patterns.absoluteFilePath(name)).size();
+    if (size.width() <= recto.width() / 2 && size.height() <= recto.height() / 2)
+      h.centerPatterns << patterns.absoluteFilePath(name);
+  }
+  REQUIRE(h.centerPatterns.size() >= 3); //one per size, at least
+  assistant.do_hole(p, QStringLiteral("page_"), recto);
+  REQUIRE(assistant.nbWriteErrors() == 0);
+
+  const QStringList written =
+    QDir(p.outputDir).entryList({ QStringLiteral("page_Hole_*.png") }, QDir::Files);
+  REQUIRE(written.size() == p.holeNumDraws);
+  /*
+    A hole shows the black behind. A center hole is not always seen: the
+    top left corner of its pattern is drawn anywhere in the page (cf
+    dc::HoleDegradation::getRandomPosition()), up to its last column or
+    row, which puts most of the hole out of it (a few percent of the draws
+    with these patterns). Most images have one.
+  */
+  int numWithHole = 0;
+  for (const QString &name : written) {
+    INFO(name.toStdString());
+    const QImage img(QDir(p.outputDir).filePath(name));
+    REQUIRE(img.size() == recto.size());
+    int numDark = 0;
+    for (int y = 0; y < img.height(); ++y)
+      for (int x = 0; x < img.width(); ++x)
+        numDark += (qGray(img.pixel(x, y)) < 128);
+    numWithHole += (numDark > 0);
+  }
+  REQUIRE(numWithHole >= p.holeNumDraws / 2);
+}
+
+TEST_CASE("The wizard counts the XML files it could not write")
+{
+  //B: the XML files of the noise and of the elastic deformations were
+  // written without counting their failures: the generation said every
+  // file was written
+  QTemporaryDir dir;
+  QObject settingsOwner;
+  initializeTestSettings(dir, settingsOwner);
+  TestAssistant assistant(nullptr);
+  GenerationParameters p;
+  p.outputDir = QDir(dir.path()).filePath(QStringLiteral("out")) + QLatin1Char('/');
+  REQUIRE(QDir().mkpath(p.outputDir));
+  //directories where the XML files go: they cannot be written, the images can
+  for (const char *name : { "page_Noise_Gaussian_0.xml", "page_ElasticDeformation_1_0.xml" })
+    REQUIRE(QDir().mkpath(p.outputDir + QLatin1String(name)));
+  QImage recto(120, 90, QImage::Format_RGB32);
+  recto.fill(qRgb(200, 200, 200));
+
+  p.noiseNumDraws = 1;
+  p.noiseGaussianEnable = true;
+  p.noiseGaussianStdDevMin = p.noiseGaussianStdDevMax = 10.f;
+  assistant.do_Noise(p, QStringLiteral("page_"), recto);
+  REQUIRE(QFile::exists(p.outputDir + QStringLiteral("page_Noise_Gaussian_0.png")));
+  REQUIRE(assistant.nbWriteErrors() == 1);
+
+  p.elasticNumDraws = 1;
+  p.elastic1Enable = true;
+  p.elastic1AlphaMin = p.elastic1AlphaMax = 2.f;
+  p.elastic1SigmaMin = p.elastic1SigmaMax = 0.08f;
+  assistant.do_ElasticDeformation(p, QStringLiteral("page_"), recto);
+  REQUIRE(QFile::exists(p.outputDir + QStringLiteral("page_ElasticDeformation_1_0.png")));
+  REQUIRE(assistant.nbWriteErrors() == 2);
+}
+
+TEST_CASE("The wizard's two background pages have their own backgrounds")
+{
+  //B: the classic and the forms background pages shared one list, one
+  // folder and one selection: choosing the folder of one replaced the list
+  // of the other, and the generation took the folder and the choice of the
+  // page seen last. A background of the forms page without its blocks file
+  // was dropped, said on the standard error only.
+  QTemporaryDir dir;
+  QObject settingsOwner;
+  initializeTestSettings(dir, settingsOwner);
+  const QString classic = makeImageFolder(dir, QStringLiteral("classic"), 2);
+  const QString forms = makeImageFolder(dir, QStringLiteral("forms"), 3);
+  {
+    //the blocks of img0.png; img1.png and img2.png have none
+    QFile csv(QDir(forms).filePath(QStringLiteral("img0.csv")));
+    REQUIRE(csv.open(QFile::WriteOnly | QFile::Text));
+    csv.write("# x, y, width, height\n10,20,60,40\n");
+  }
+  TestAssistant assistant(nullptr);
+  auto classicButton = assistant.findChild<QPushButton *>(QStringLiteral("btnChooseBackgroundDir"));
+  auto formsButton = assistant.findChild<QPushButton *>(QStringLiteral("btnChooseBackgroundDirForms"));
+  auto classicList = assistant.findChild<QListView *>(QStringLiteral("listBackgroundView"));
+  auto formsList = assistant.findChild<QListView *>(QStringLiteral("listBackgroundViewForms"));
+  auto formsLabel = assistant.findChild<QLabel *>(QStringLiteral("label_nbBackgroundsForms"));
+  REQUIRE(classicButton != nullptr);
+  REQUIRE(formsButton != nullptr);
+  REQUIRE(classicList != nullptr);
+  REQUIRE(formsList != nullptr);
+  REQUIRE(formsLabel != nullptr);
+  const int classicPage = assistant.pageId(QStringLiteral("ChoiceBackgrounds"));
+  const int formsPage = assistant.pageId(QStringLiteral("ChoiceBackgroundsForms"));
+  REQUIRE(classicPage >= 0);
+  REQUIRE(formsPage >= 0);
+
+  chooseFolder(classicButton, classic);
+  chooseFolder(formsButton, forms);
+
+  const auto names = [](const QListView *view) {
+    QStringList l;
+    for (int r = 0; r < view->model()->rowCount(); ++r)
+      l << view->model()->index(r, 0).data().toString();
+    return l;
+  };
+  const QStringList img2 = { QStringLiteral("img0.png"), QStringLiteral("img1.png") };
+  const QStringList img3 = { QStringLiteral("img0.png"), QStringLiteral("img1.png"), QStringLiteral("img2.png") };
+  REQUIRE(names(classicList) == img2);
+  REQUIRE(names(formsList) == img3);
+  //the two without blocks file are said
+  INFO(formsLabel->text().toStdString());
+  REQUIRE(formsLabel->text().contains(QStringLiteral("1 selected background image")));
+  REQUIRE(formsLabel->text().contains(QStringLiteral("2 without a readable blocks file")));
+
+  //the generation takes the folder of the page entered
+  const auto contextFolder = [] {
+    return QDir(Context::BackgroundContext::instance()->getPath()).canonicalPath();
+  };
+  assistant.initializePage(classicPage);
+  REQUIRE(contextFolder() == QDir(classic).canonicalPath());
+  REQUIRE(names(classicList) == img2);
+  assistant.initializePage(formsPage);
+  REQUIRE(contextFolder() == QDir(forms).canonicalPath());
+  REQUIRE(names(formsList) == img3);
+}
+
+TEST_CASE("The wizard's blur kernel sizes are odd, in the range chosen")
+{
+  //B: an even maximum gave the maximum + 1, above the range
+  struct Range { int min, max; std::vector<int> sizes; };
+  const std::vector<Range> ranges = {
+    { 3, 8, { 3, 5, 7 } },
+    { 4, 8, { 5, 7 } },
+    { 1, 1, { 1 } },
+    { 3, 3, { 3 } },
+    //no odd size in the range: the odd size just below
+    { 2, 2, { 1 } },
+    { 8, 8, { 7 } }
+  };
+  for (const Range &r : ranges) {
+    INFO("[" << r.min << "; " << r.max << "]");
+    std::set<int> drawn;
+    for (int i = 0; i < 400; ++i) {
+      drawn.insert(Assistant::Blur_getKernelSize(r.min, r.max));
+    }
+    //every odd size of the range, and nothing else
+    REQUIRE(drawn == std::set<int>(r.sizes.begin(), r.sizes.end()));
+    const int mean = Assistant::Blur_getKernelSizeMean(r.min, r.max);
+    REQUIRE(mean % 2 == 1);
+    REQUIRE(std::find(r.sizes.begin(), r.sizes.end(), mean) != r.sizes.end());
+  }
+}
+
 TEST_CASE("The Wolf-Jolion binarization of a flat image is white")
 {
   //B: max_s was 0: the threshold was NaN, and the image came out black
@@ -611,6 +1190,47 @@ TEST_CASE("StructureDetection::getWordBlocks finds every word")
     REQUIRE(partWords[i] == words[i]);
 
   REQUIRE(StructureDetection::getWordBlocks(cv::Mat()).empty());
+}
+
+TEST_CASE("The bleed-through dialog previews the verso part facing the recto part")
+{
+  //B: the part of the verso was taken from the verso as it was, then
+  // mirrored: from the other side of the page, and at the scale of the
+  // verso, not the recto's. BleedThroughQ::apply() mirrors the verso, then
+  // scales it to the recto: the part facing the recto part is there.
+  //
+  //The recto part is [280; 500[ x [320; 540[ (cf takePart()): in the
+  //verso, twice as big and mirrored, it faces [1398; 1838] x [640; 1080].
+  //Only that is black.
+  QImage recto(1200, 800, QImage::Format_RGB32);
+  recto.fill(Qt::white);
+  QImage verso(2400, 1600, QImage::Format_RGB32);
+  verso.fill(Qt::white);
+  {
+    QPainter painter(&verso);
+    painter.fillRect(QRect(QPoint(1380, 620), QPoint(1860, 1100)), Qt::black);
+  }
+  BleedThroughParametersDialog dialog;
+  dialog.setRectoImage(recto);
+  dialog.setVersoImage(verso);
+  auto labels = dialog.findChild<QHBoxLayout *>(QStringLiteral("layoutLabels"));
+  REQUIRE(labels != nullptr);
+  REQUIRE(labels->count() == 3); //recto, verso, result
+  auto result = qobject_cast<QLabel *>(labels->itemAt(2)->widget());
+  REQUIRE(result != nullptr);
+  auto iterations = dialog.findChild<QSpinBox *>(QStringLiteral("nbIterSpinBox"));
+  REQUIRE(iterations != nullptr);
+  iterations->setValue(iterations->value() + 20);
+
+  const QImage preview = labelImage(result);
+  REQUIRE(preview.size() == QSize(220, 220));
+  int darkest = 255;
+  for (int y = 0; y < preview.height(); ++y)
+    for (int x = 0; x < preview.width(); ++x)
+      darkest = std::min(darkest, qGray(preview.pixel(x, y)));
+  //the verso shows through (234 here): the recto alone, or the white of
+  //the verso the preview took before, stays white
+  REQUIRE(darkest < 250);
 }
 
 TEST_CASE("BleedThroughQ leaves its verso as it was loaded")
@@ -993,6 +1613,46 @@ TEST_CASE("The texture matrix of the 3D window does not shear")
   REQUIRE(s(1, 0) == 0.f);
 }
 
+TEST_CASE("Applying a transformation to the mesh of the 3D window moves its normals too")
+{
+  //B: "Apply view transform" moved the vertices, and not the normals: the
+  // lighting was wrong, and so were the normals saved with the mesh
+  const auto check = [](const Eigen::Matrix4f &mat) {
+    //a square in the plane z = 0, facing +z
+    Mesh mesh;
+    mesh.vertices = { 0, 0, 0,  1, 0, 0,  1, 1, 0,  0, 1, 0 };
+    mesh.normals = { 0, 0, 1,  0, 0, 1,  0, 0, 1,  0, 0, 1 };
+    mesh.triangles = { 0, 1, 2,  0, 2, 3 };
+    REQUIRE(mesh.isValid());
+    GLWidget::transformMesh(mesh, mat);
+
+    const auto vertex = [&mesh](uint32_t i) {
+      return Eigen::Vector3f(mesh.vertices[3 * i], mesh.vertices[3 * i + 1], mesh.vertices[3 * i + 2]);
+    };
+    const Eigen::Vector3f face =
+      (vertex(1) - vertex(0)).cross(vertex(2) - vertex(0)).normalized();
+    REQUIRE(std::abs(face.z()) < 0.99f); //it was turned
+    for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
+      const Eigen::Vector3f n(mesh.normals[3 * i], mesh.normals[3 * i + 1], mesh.normals[3 * i + 2]);
+      INFO("normal " << i << ": " << n.transpose() << ", face: " << face.transpose());
+      REQUIRE(std::abs(n.norm() - 1.f) < 1e-5f);
+      REQUIRE(n.dot(face) > 0.9999f);
+    }
+  };
+
+  //a view matrix: a rotation and a translation
+  Eigen::Affine3f view = Eigen::Affine3f::Identity();
+  view.translate(Eigen::Vector3f(0.5f, -2.f, 3.f));
+  view.rotate(Eigen::AngleAxisf(0.7f, Eigen::Vector3f(1, 2, 0.5f).normalized()));
+  check(view.matrix());
+  //a rotation, then a scale on one axis: the normals are not the image of
+  //the old ones by the matrix (the inverse transpose of its linear part)
+  Eigen::Affine3f skew = Eigen::Affine3f::Identity();
+  skew.scale(Eigen::Vector3f(3.f, 1.f, 1.f));
+  skew.rotate(Eigen::AngleAxisf(0.9f, Eigen::Vector3f::UnitY()));
+  check(skew.matrix());
+}
+
 TEST_CASE("The selection cursor of the 3D view goes with it")
 {
   //B: it was the application's override cursor, a cross over all the
@@ -1158,6 +1818,25 @@ TEST_CASE("OCRDialog initializes tesseract with the directory of the settings")
   REQUIRE_FALSE(wrong.init(makeImage(64, 64), makeImage(64, 64)));
 }
 
+namespace {
+
+  //@return "Hello OCR" in black on white, big enough for tesseract
+  QImage
+  makeTextImage()
+  {
+    QImage text(600, 160, QImage::Format_RGB32);
+    text.fill(Qt::white);
+    QPainter painter(&text);
+    QFont font = painter.font();
+    font.setPixelSize(64);
+    painter.setFont(font);
+    painter.setPen(Qt::black);
+    painter.drawText(20, 110, QStringLiteral("Hello OCR"));
+    return text;
+  }
+
+} //namespace
+
 /*
   A run of OCRDialog that found no symbol kept the letter of the previous
   run, whose rectangle was then taken in the new image: out of it, OpenCV
@@ -1176,16 +1855,7 @@ TEST_CASE("OCRDialog on a page without symbol after a page with symbols")
   REQUIRE(dir.isValid());
   REQUIRE(QFile::copy(eng, QDir(dir.path()).filePath(QStringLiteral("eng.traineddata"))));
 
-  QImage text(600, 160, QImage::Format_RGB32);
-  text.fill(Qt::white);
-  {
-    QPainter painter(&text);
-    QFont font = painter.font();
-    font.setPixelSize(64);
-    painter.setFont(font);
-    painter.setPen(Qt::black);
-    painter.drawText(20, 110, QStringLiteral("Hello OCR"));
-  }
+  const QImage text = makeTextImage();
   QImage blank(64, 64, QImage::Format_RGB32);
   blank.fill(Qt::white);
 
@@ -1197,6 +1867,193 @@ TEST_CASE("OCRDialog on a page without symbol after a page with symbols")
   }
   REQUIRE(ocr.init(blank, blank));
   REQUIRE_FALSE(ocr.hasSymbols());
+}
+
+TEST_CASE("OCRDialog shows a letter without running the slots of its widgets")
+{
+  /*
+    B: updateView() set the spin boxes of the baseline and of the
+    binarization, and the "smoothed" box, with their signals on: their
+    slots ran updateView() again from the middle of itself, and binarized
+    the letter again from the threshold of the spin box (an int: the
+    threshold of the letter is not). They only show the values of the
+    letter.
+  */
+  const QString eng = QStringLiteral(TESSDATA_TEST_DIR "/eng.traineddata");
+  if (!QFileInfo::exists(eng)) {
+    SKIP("no " << eng.toStdString());
+  }
+  QTemporaryDir dir;
+  REQUIRE(dir.isValid());
+  REQUIRE(QFile::copy(eng, QDir(dir.path()).filePath(QStringLiteral("eng.traineddata"))));
+
+  OCRDialog ocr;
+  auto baseline = ocr.findChild<QSpinBox *>(QStringLiteral("baselineSpinBox"));
+  auto binarization = ocr.findChild<QSpinBox *>(QStringLiteral("binarizationSpinBox"));
+  auto smoothed = ocr.findChild<QCheckBox *>(QStringLiteral("smoothed"));
+  REQUIRE(baseline != nullptr);
+  REQUIRE(binarization != nullptr);
+  REQUIRE(smoothed != nullptr);
+  int numSignals = 0;
+  QObject::connect(baseline, qOverload<int>(&QSpinBox::valueChanged), [&numSignals] { ++numSignals; });
+  QObject::connect(binarization, qOverload<int>(&QSpinBox::valueChanged), [&numSignals] { ++numSignals; });
+  QObject::connect(smoothed, &QCheckBox::toggled, [&numSignals] { ++numSignals; });
+
+  ocr.setParameters(dir.path(), QStringLiteral("eng"));
+  REQUIRE(ocr.init(makeTextImage(), makeTextImage()));
+  if (!ocr.hasSymbols()) {
+    SKIP("tesseract found no symbol in the text (no font?)");
+  }
+  //the values of the first letter are shown...
+  REQUIRE(binarization->value() != 0);
+  //...and nothing ran because of it
+  REQUIRE(numSignals == 0);
+
+  //a change by the user still runs them
+  binarization->setValue(binarization->value() + 1);
+  REQUIRE(numSignals == 1);
+}
+
+/*
+  B: buildDocumentWithWholeFont() redrew the document after each character,
+  which makes all its items again: a time in the square of the number of
+  characters: 210 s for these 1,500 characters (in Release, 5.5 s for
+  600), 10 ms now. It is drawn once. The limit leaves room for the slow
+  builds.
+*/
+TEST_CASE("The document of a whole font is drawn once")
+{
+  Doc::Document doc;
+  doc.add(new Doc::Page(&doc));
+  DocumentController controller(&doc);
+  DocumentView view(&controller);
+  GraphicView graphic(&controller, &view);
+  view.setGraphicView(&graphic);
+  Context::FontContext *fonts = Context::FontContext::instance();
+  REQUIRE(fonts->getCurrentFont() == nullptr);
+  auto font = new Models::Font(QStringLiteral("wholeFont"));
+  int id = 0;
+  for (int c = 0; c < 60; ++c)
+    for (int i = 0; i < 25; ++i)
+      font->addCharacter(QString(QChar(0x41 + c)), new Models::CharacterData(makeImage(8, 12), id++));
+  REQUIRE(fonts->addFont(font));
+  fonts->setCurrentFont(QStringLiteral("wholeFont"));
+
+  const auto start = std::chrono::steady_clock::now();
+  buildDocumentWithWholeFont(&controller);
+  const double seconds =
+    std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+
+  int numCharacters = 0;
+  for (Doc::DocTextBlock *block : doc.currentPage()->getTextBlocks())
+    for (Doc::DocParagraph *paragraph : block->getParagraphs())
+      for (Doc::DocString *string : paragraph->getStrings())
+        for (Doc::DocCharacter *character : string->getCharacters())
+          numCharacters += (character->getDisplay() != QLatin1String("\n"));
+  fonts->clear();
+  REQUIRE(numCharacters == id); //every instance of every character
+  INFO("built in " << seconds << " s");
+  REQUIRE(seconds < 5.);
+}
+
+TEST_CASE("StructureDialog::loremIpsum fills the blocks with the current font")
+{
+  //B: the current font was only asserted: null when no font is loaded
+  Context::FontContext *fonts = Context::FontContext::instance();
+  fonts->clear();
+  Doc::Document doc;
+  doc.add(new Doc::Page(&doc));
+  DocumentController controller(&doc);
+  DocumentView view(&controller);
+  GraphicView graphic(&controller, &view);
+  view.setGraphicView(&graphic);
+  //a page with a block of text: black lines on white
+  QImage page(400, 300, QImage::Format_RGB32);
+  page.fill(Qt::white);
+  {
+    QPainter painter(&page);
+    for (int y = 60; y < 240; y += 20)
+      for (int x = 60; x < 340; x += 14)
+        painter.fillRect(x, y, 9, 12, Qt::black);
+  }
+  StructureDialog dialog(&controller);
+  dialog.init(page, page, page);
+  REQUIRE_FALSE(dialog.getBlocks().empty());
+
+  //no font: nothing is added
+  REQUIRE_NOTHROW(dialog.loremIpsum());
+  REQUIRE(doc.currentPage()->getTextBlocks().isEmpty());
+
+  //a font of the letters of the text (Lipsum4Qt::Lipsum)
+  auto font = new Models::Font(QStringLiteral("lorem"));
+  int id = 0;
+  QSet<QChar> letters;
+  for (const QChar c : QStringLiteral("Lorem ipsum dolor sit amet, consectetur adipiscing elit."))
+    letters.insert(c);
+  for (const QChar c : letters)
+    font->addCharacter(QString(c), new Models::CharacterData(makeImage(6, 10), id++));
+  REQUIRE(fonts->addFont(font));
+  fonts->setCurrentFont(QStringLiteral("lorem"));
+  dialog.loremIpsum();
+  const QList<Doc::DocTextBlock *> blocks = doc.currentPage()->getTextBlocks();
+  REQUIRE(static_cast<size_t>(blocks.size()) == dialog.getBlocks().size());
+  int numCharacters = 0;
+  for (Doc::DocTextBlock *block : blocks)
+    for (Doc::DocParagraph *paragraph : block->getParagraphs())
+      for (Doc::DocString *string : paragraph->getStrings())
+        numCharacters += string->getCharacters().size();
+  fonts->clear();
+  REQUIRE(numCharacters > 0);
+}
+
+TEST_CASE("The sliders of the font extraction")
+{
+  /*
+    B: each slider of the binarization processed the whole page (with its
+    morphology), and the one of the structure detected its blocks, at every
+    value it went through while it was dragged. The value is taken when it
+    is released (or at once with the keyboard or the wheel).
+    (No image is given here: a released slider processed an empty one,
+    and OpenCV threw through the slot.)
+  */
+  const auto takesValueOnRelease = [](QSlider *slider) {
+    REQUIRE(slider != nullptr);
+    INFO(slider->objectName().toStdString());
+    REQUIRE_FALSE(slider->hasTracking());
+    const int before = slider->value();
+    const int target = (before == slider->maximum()) ? slider->minimum() : slider->maximum();
+    slider->setSliderDown(true); //dragged
+    slider->setSliderPosition(target);
+    REQUIRE(slider->value() == before);
+    slider->setSliderDown(false); //released
+    REQUIRE(slider->value() == target);
+  };
+  {
+    BinarizationDialog dialog;
+    for (const char *name : { "windowSlider", "kernelSlider", "backgroundSilder", "enhancementSlider" })
+      takesValueOnRelease(dialog.findChild<QSlider *>(QString::fromLatin1(name)));
+  }
+  {
+    Doc::Document doc;
+    doc.add(new Doc::Page(&doc));
+    DocumentController controller(&doc);
+    StructureDialog dialog(&controller);
+    takesValueOnRelease(dialog.findChild<QSlider *>(QStringLiteral("horizontalSlider")));
+  }
+
+  //B: the slider of the background reconstruction was not connected: it
+  // changed nothing
+  BackgroundReconstructionDialog dialog;
+  auto slider = dialog.findChild<QSlider *>(QStringLiteral("slider"));
+  REQUIRE(slider != nullptr);
+  const QImage page = makeImage(120, 90);
+  dialog.setOriginalImage(page);
+  dialog.setBinarizedImage(page);
+  for (const int v : { slider->minimum(), slider->maximum(), (slider->minimum() + slider->maximum()) / 2 }) {
+    slider->setValue(v);
+    REQUIRE(dialog.getMaxTextArea() == v * 0.01f);
+    REQUIRE_FALSE(dialog.getResultImage().isNull());
+  }
 }
 
 int

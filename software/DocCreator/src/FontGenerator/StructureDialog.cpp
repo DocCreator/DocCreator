@@ -81,6 +81,13 @@ StructureDialog::init(const QImage &ori, const QImage &bin, const QImage &bkg)
 void
 StructureDialog::process()
 {
+  //B: the slider moved before the images were given (cf init()) detected
+  // the blocks of an empty distance map: OpenCV threw through the slot,
+  // which terminated the program (the application gives them first)
+  if (_originalImg.empty() || _distanceMap.empty()) {
+    return;
+  }
+
   _blocks = getBlocks();
 
   updateView();

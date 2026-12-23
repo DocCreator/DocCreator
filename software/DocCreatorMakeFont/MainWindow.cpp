@@ -20,6 +20,7 @@
 #include <QStatusBar>
 
 #include "CharacterWidget.hpp"
+#include "MakeFont.hpp"
 
 /*
   B: the functions of QFontDatabase are static since Qt 6, where
@@ -646,7 +647,7 @@ getBaseLine(const QFontMetrics &fontMetrics, int height)
   percentage of its width, and the base line the baseline, so that the
   characters are placed and spaced as the font does.
 */
-static Models::Character *
+Models::Character *
 makeCharacter(const QFont &font,
               const QFontMetrics &fontMetrics,
               const QString &c,
@@ -704,15 +705,13 @@ makeCharacter(const QFont &font,
   return ch;
 }
 
-//@return the number of characters written to @a outputFilename, -1 if it
-// could not be written
-static
+//(cf MakeFont.hpp)
 int
 saveCharactersFromFont(const RangeVector &rv,
 		       const QFont &font,
 		       const QString &fontName,
 		       const QString &outputFilename,
-		       bool updateLeftRight = false)
+		       bool updateLeftRight)
 {
   QFontMetrics fontMetrics(font);
 

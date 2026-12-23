@@ -4142,8 +4142,8 @@ Blur_oddKernelSizes(int blurMin, int blurMax, int &lo, int &hi)
   }
 }
 
-static int
-Blur_getKernelSizeMean(int blurMin, int blurMax)
+int
+Assistant::Blur_getKernelSizeMean(int blurMin, int blurMax)
 {
   int lo, hi;
   Blur_oddKernelSizes(blurMin, blurMax, lo, hi);
@@ -7594,8 +7594,8 @@ Blur_applyPageAndSave(const QImage &recto,
 
 //@return an odd kernel size of [blurMin, blurMax], drawn uniformly (cf
 // Blur_oddKernelSizes())
-static int
-Blur_getKernelSize(int blurMin, int blurMax)
+int
+Assistant::Blur_getKernelSize(int blurMin, int blurMax)
 {
   int lo, hi;
   Blur_oddKernelSizes(blurMin, blurMax, lo, hi);

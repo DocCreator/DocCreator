@@ -17,22 +17,33 @@ SET( CMAKE_VERBOSE_MAKEFILE ON )
 
 SET(sources
   main.cpp
-  MainWindow.cpp
-  CharacterWidget.cpp
   )
 
 SET( PROGNAME DocCreatorMakeFont )
 
 SET(EXTRA_LIBS  ${QT_LIBRARIES} ${Lipsum4Qt_LIBRARIES} ${DocCreator_LIBRARIES} ${OpenCV_LIBS})
 
+#the window and the making of the font, in a library that the tests
+#(tests/MakeFont) link too
+ADD_LIBRARY(DocCreatorMakeFontLib STATIC
+  MainWindow.cpp MainWindow.hpp
+  CharacterWidget.cpp CharacterWidget.hpp
+  MakeFont.hpp Range.hpp)
+TARGET_INCLUDE_DIRECTORIES(DocCreatorMakeFontLib PUBLIC ${LIPSUM4QT_INCLUDE_DIRS} ${FRAMEWORK_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR})
+TARGET_LINK_LIBRARIES(DocCreatorMakeFontLib PUBLIC ${EXTRA_LIBS})
+TARGET_COMPILE_OPTIONS(DocCreatorMakeFontLib PRIVATE ${WARNING_FLAGS})
+SET_TARGET_PROPERTIES(DocCreatorMakeFontLib PROPERTIES CXX_STANDARD 17
+  CXX_STANDARD_REQUIRED YES
+  CXX_EXTENSIONS NO
+  )
+
 ADD_EXECUTABLE(${PROGNAME} ${sources})
-TARGET_INCLUDE_DIRECTORIES(${PROGNAME} PRIVATE ${LIPSUM4QT_INCLUDE_DIRS} ${FRAMEWORK_INCLUDE_DIRS})
 TARGET_COMPILE_OPTIONS(${PROGNAME} PRIVATE ${WARNING_FLAGS})
 SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES CXX_STANDARD 17
   CXX_STANDARD_REQUIRED YES
   CXX_EXTENSIONS NO
   )
-TARGET_LINK_LIBRARIES(${PROGNAME} ${EXTRA_LIBS})
+TARGET_LINK_LIBRARIES(${PROGNAME} DocCreatorMakeFontLib ${EXTRA_LIBS})
 
 # the install RPATH for bar to find foo in the install tree.
 # if the install RPATH is not provided, the install bar will have none

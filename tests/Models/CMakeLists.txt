@@ -5,6 +5,7 @@ SET(TESTS_MODELS_SRC
   testCharacter.cpp
   testDocNode.cpp
   testDocModel.cpp
+  testContexts.cpp
   )
 
 FOREACH(FILE ${TESTS_MODELS_SRC})
@@ -18,3 +19,5 @@ FOREACH(FILE ${TESTS_MODELS_SRC})
     )
   add_test(${TRGT} ${TRGT})
 ENDFOREACH(FILE)
+
+target_compile_definitions(testContexts PRIVATE FONTS_DIR="${CMAKE_SOURCE_DIR}/data/font")

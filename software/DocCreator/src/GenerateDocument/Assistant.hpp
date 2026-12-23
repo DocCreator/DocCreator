@@ -211,6 +211,14 @@ public:
   */
   static QStringList imageBasenames(const QStringList &pics);
 
+  /*
+    Kernel sizes of the blur, odd, in [blurMin, blurMax] (if the range has
+    no odd size, the odd size just below, 1 at least): their mean, for the
+    previews, and one drawn uniformly, for the generation.
+  */
+  static int Blur_getKernelSizeMean(int blurMin, int blurMax);
+  static int Blur_getKernelSize(int blurMin, int blurMax);
+
 protected:
   //enum{Choix_Methode};
   int nextId() const override;
@@ -658,6 +666,9 @@ protected:
   */
   bool noteWrite(bool writeOk);
 
+  //@return the number of files of the generation that could not be written
+  size_t nbWriteErrors() const { return _nbWriteErrors; }
+
 private:
   Ui::Assistant *ui;
 
@@ -736,9 +747,13 @@ private:
   QImage _Hole_rectoImgHole;
   QImage _Hole_ImgHoleOriginal;
   int _Hole_nbHoleSelected;
-  int _Hole_nbHoleCenterSelected;
-  int _Hole_nbHoleBorderSelected;
-  int _Hole_nbHoleCornerSelected;
+  //B: these and the sizes below were set by Hole_OptionCheckedHole() only,
+  // run by the preview of the holes: readGenerationParameters() copied
+  // them uninitialized before. They are those of the check boxes, none
+  // checked.
+  int _Hole_nbHoleCenterSelected = 0;
+  int _Hole_nbHoleBorderSelected = 0;
+  int _Hole_nbHoleCornerSelected = 0;
   QStringList _Hole_CenterHoles;
   QStringList _Hole_BorderHoles;
   QStringList _Hole_CornerHoles;
@@ -785,15 +800,15 @@ private:
   int _Hole_nbHoleCenter = 0;
   int _Hole_nbHoleCorner = 0;
   int _Hole_nbHoleBorder = 0;
-  bool _Hole_smallHoleCorner;
-  bool _Hole_mediumHoleCorner;
-  bool _Hole_bigHoleCorner;
-  bool _Hole_smallHoleBorder;
-  bool _Hole_mediumHoleBorder;
-  bool _Hole_bigHoleBorder;
-  bool _Hole_smallHoleCenter;
-  bool _Hole_mediumHoleCenter;
-  bool _Hole_bigHoleCenter;
+  bool _Hole_smallHoleCorner = false;
+  bool _Hole_mediumHoleCorner = false;
+  bool _Hole_bigHoleCorner = false;
+  bool _Hole_smallHoleBorder = false;
+  bool _Hole_mediumHoleBorder = false;
+  bool _Hole_bigHoleBorder = false;
+  bool _Hole_smallHoleCenter = false;
+  bool _Hole_mediumHoleCenter = false;
+  bool _Hole_bigHoleCenter = false;
   QColor _Hole_colorBehind;
 
   bool _ElasticDeformation_elasticEnable;

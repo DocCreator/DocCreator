@@ -427,6 +427,7 @@ TEST_CASE( "Testing the order of the saved paragraphs" )
 
 
 #include "models/doc/doccharacter.h"
+#include "models/doc/docimageblock.h"
 #include "models/doc/docparagraph.h"
 #include "models/doc/docstyle.h"
 #include "models/doc/doctextblock.h"
@@ -486,6 +487,30 @@ TEST_CASE( "Testing the text export of a document" )
 
     REQUIRE( manager.documentToTxt(&document, filename) );
     REQUIRE( readText(filename) == QStringLiteral("first\nsecond\nthird") );
+  }
+
+  SECTION("every page, and no text for an image block")
+  {
+    document.add(paragraphOf(document, style, QStringLiteral("one")));
+    document.currentPage()->add(new Doc::DocImageBlock(QStringLiteral("picture.png")));
+    document.add(new Doc::Page(&document)); //the current page now
+    document.add(paragraphOf(document, style, QStringLiteral("two")));
+    REQUIRE( document.getPages().size() == 2 );
+
+    REQUIRE( manager.documentToTxt(&document, filename) );
+    REQUIRE( readText(filename) == QStringLiteral("one\ntwo") );
+  }
+
+  SECTION("an existing file is replaced, not appended to")
+  {
+    {
+      QFile file(filename);
+      REQUIRE( file.open(QFile::WriteOnly | QFile::Truncate) );
+      file.write("an older and longer content");
+    }
+    document.add(paragraphOf(document, style, QStringLiteral("new")));
+    REQUIRE( manager.documentToTxt(&document, filename) );
+    REQUIRE( readText(filename) == QStringLiteral("new") );
   }
 
   QFile::remove(filename);

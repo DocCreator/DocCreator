@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdlib>
 #include <iostream>
 #include <stdexcept>
@@ -260,6 +261,121 @@ TEST_CASE( "Testing BlurFilter" )
 
   //TODO: test blur with even kernelSize (ex: 2, 4, ...)
 
+}
+
+/*
+  The tests above check the type and size of the images only: a blur that
+  did nothing passed them. These check what is blurred, and how much.
+*/
+
+static
+cv::Mat
+makeNoiseImage(int imageType)
+{
+  cv::Mat img(120, 150, imageType);
+  cv::RNG rng(4242);
+  rng.fill(img, cv::RNG::NORMAL, cv::Scalar::all(128), cv::Scalar::all(40));
+  return img;
+}
+
+//@return the largest standard deviation of the channels of @a img
+static
+double
+maxStdDev(const cv::Mat &img)
+{
+  cv::Scalar mean, stddev;
+  cv::meanStdDev(img, mean, stddev);
+  double m = 0;
+  for (int c = 0; c < img.channels(); ++c)
+    m = std::max(m, stddev[c]);
+  return m;
+}
+
+TEST_CASE( "Testing BlurFilter blurs" )
+{
+  for (const int imageType : {CV_8UC1, CV_8UC3, CV_8UC4}) {
+    const cv::Mat img = makeNoiseImage(imageType);
+    const double inputStdDev = maxStdDev(img);
+
+    for (const dc::BlurFilter::Method method : {dc::BlurFilter::Method::NORMAL,
+                                                dc::BlurFilter::Method::GAUSSIAN,
+                                                dc::BlurFilter::Method::MEDIAN}) {
+      INFO( "type " << imageType << " method " << static_cast<int>(method) );
+
+      //the noise is smoothed, more with a larger kernel (the standard
+      //deviation is at most 0.73 of the previous one, measured; 1 for a
+      //blur that does nothing)
+      {
+        double previous = inputStdDev;
+        for (const int k : {3, 7, 11}) {
+          INFO( "kernelSize=" << k );
+          const cv::Mat out = dc::BlurFilter::blur(img, method, k);
+          const double s = maxStdDev(out);
+          REQUIRE( s < 0.9 * previous );
+          previous = s;
+        }
+      }
+
+      //a uniform image is unchanged
+      {
+        const cv::Mat uniform(img.size(), imageType, cv::Scalar::all(77));
+        REQUIRE( checkEqual(dc::BlurFilter::blur(uniform, method, 7), uniform) );
+      }
+
+      //applyPattern blurs the black pixels of the pattern only
+      {
+        const cv::Mat pattern =
+          dc::BlurFilter::makePattern(img, dc::BlurFilter::Function::LINEAR,
+                                      dc::BlurFilter::Area::UP, 1.f, 30, 0);
+        const int numBlack = static_cast<int>(pattern.total()) - cv::countNonZero(pattern);
+        REQUIRE( numBlack > 0 );
+        REQUIRE( numBlack < static_cast<int>(pattern.total()) );
+
+        const int k = 5;
+        const cv::Mat out = dc::BlurFilter::applyPattern(img, pattern, method, k);
+        const cv::Mat blurred = dc::BlurFilter::blur(img, method, k);
+        REQUIRE( out.type() == img.type() );
+        REQUIRE( out.size() == img.size() );
+
+        //compared as bytes, whatever the number of channels
+        const int channels = img.channels();
+        int numWrong = 0;
+        int numBlurredPixelsChanged = 0;
+        for (int y = 0; y < img.rows; ++y) {
+          const uchar *p = pattern.ptr<uchar>(y);
+          const uchar *o = out.ptr<uchar>(y);
+          const uchar *b = blurred.ptr<uchar>(y);
+          const uchar *i = img.ptr<uchar>(y);
+          for (int x = 0; x < img.cols; ++x) {
+            const uchar *expected = (p[x] == 0 ? b : i) + x * channels;
+            if (!std::equal(expected, expected + channels, o + x * channels))
+              ++numWrong;
+            if (p[x] == 0 && !std::equal(b + x * channels, b + (x + 1) * channels, i + x * channels))
+              ++numBlurredPixelsChanged;
+          }
+        }
+        REQUIRE( numWrong == 0 );
+        REQUIRE( numBlurredPixelsChanged > numBlack / 2 );
+      }
+
+      //blurArea blurs the area of makePattern
+      {
+        const dc::BlurFilter::Function function = dc::BlurFilter::Function::LINEAR;
+        const dc::BlurFilter::Area area = dc::BlurFilter::Area::CENTERED;
+        const float coeff = 0.5f;
+        const int vertical = 40;
+        const int horizontal = 0;
+        const int radius = 12;
+        const int k = 5;
+        const cv::Mat out = dc::BlurFilter::blurArea(img, method, k, function, area,
+                                                     coeff, vertical, horizontal, radius);
+        const cv::Mat pattern = dc::BlurFilter::makePattern(img, function, area, coeff,
+                                                            vertical, horizontal, radius);
+        REQUIRE_FALSE( checkEqual(out, img) );
+        REQUIRE( checkEqual(out, dc::BlurFilter::applyPattern(img, pattern, method, k)) );
+      }
+    }
+  }
 }
 
 /*

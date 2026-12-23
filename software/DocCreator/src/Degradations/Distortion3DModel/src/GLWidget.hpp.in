@@ -66,6 +66,12 @@ public:
   void setTextureMatrix(const Eigen::Matrix3f &texMat);
   void applyTextureMatrix();
   void applyViewMatrix();
+  /*
+    Transform the vertices of @a mesh by @a mat, and its normals by the
+    inverse transpose of its linear part, normalized: what
+    applyViewMatrix() does with the view matrix.
+  */
+  static void transformMesh(Mesh &mesh, const Eigen::Matrix4f &mat);
   void resetViewMatrix();
 
   void setUseBackgroundTexture(bool onoff);

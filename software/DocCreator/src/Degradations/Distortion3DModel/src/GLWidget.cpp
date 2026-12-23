@@ -1522,16 +1522,25 @@ GLWidget::applyTextureMatrix()
 void
 GLWidget::applyViewMatrix()
 {
-  const Eigen::Matrix4f &viewMat = m_camera.getViewMatrix();
-  for (uint32_t i = 0; i < m_mesh.numVertices(); ++i) {
-    Eigen::Vector4f v(m_mesh.vertices[3 * i + 0],
-                      m_mesh.vertices[3 * i + 1],
-                      m_mesh.vertices[3 * i + 2],
+  transformMesh(m_mesh, m_camera.getViewMatrix());
+
+  updateMeshGL();
+
+  resetViewMatrix();
+}
+
+void
+GLWidget::transformMesh(Mesh &mesh, const Eigen::Matrix4f &mat)
+{
+  for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
+    Eigen::Vector4f v(mesh.vertices[3 * i + 0],
+                      mesh.vertices[3 * i + 1],
+                      mesh.vertices[3 * i + 2],
                       1);
-    v = viewMat * v;
-    m_mesh.vertices[3 * i + 0] = v[0];
-    m_mesh.vertices[3 * i + 1] = v[1];
-    m_mesh.vertices[3 * i + 2] = v[2];
+    v = mat * v;
+    mesh.vertices[3 * i + 0] = v[0];
+    mesh.vertices[3 * i + 1] = v[1];
+    mesh.vertices[3 * i + 2] = v[2];
     //TODO: divide by v[3] ???
   }
 
@@ -1541,26 +1550,22 @@ GLWidget::applyViewMatrix()
     transformed by the inverse transpose of the linear part of the
     transformation (its rotation, for a view matrix), and normalized.
   */
-  if (m_mesh.hasNormals()) {
+  if (mesh.hasNormals()) {
     const Eigen::Matrix3f normalMat =
-      viewMat.topLeftCorner<3, 3>().inverse().transpose();
-    for (uint32_t i = 0; i < m_mesh.numVertices(); ++i) {
-      Eigen::Vector3f n(m_mesh.normals[3 * i + 0],
-                        m_mesh.normals[3 * i + 1],
-                        m_mesh.normals[3 * i + 2]);
+      mat.topLeftCorner<3, 3>().inverse().transpose();
+    for (uint32_t i = 0; i < mesh.numVertices(); ++i) {
+      Eigen::Vector3f n(mesh.normals[3 * i + 0],
+                        mesh.normals[3 * i + 1],
+                        mesh.normals[3 * i + 2]);
       n = normalMat * n;
       const float norm = n.norm();
       if (norm > 0)
         n /= norm;
-      m_mesh.normals[3 * i + 0] = n[0];
-      m_mesh.normals[3 * i + 1] = n[1];
-      m_mesh.normals[3 * i + 2] = n[2];
+      mesh.normals[3 * i + 0] = n[0];
+      mesh.normals[3 * i + 1] = n[1];
+      mesh.normals[3 * i + 2] = n[2];
     }
   }
-
-  updateMeshGL();
-
-  resetViewMatrix();
 }
 
 void
