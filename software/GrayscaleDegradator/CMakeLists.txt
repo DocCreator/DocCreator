@@ -38,7 +38,6 @@ SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES CXX_STANDARD 17
   )
 TARGET_LINK_LIBRARIES(${PROGNAME} ${EXTRA_LIBS})
 
-# the install RPATH for bar to find foo in the install tree.
-# if the install RPATH is not provided, the install bar will have none
-SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES INSTALL_RPATH "@loader_path/../lib")
+#(its install RPATH: cf CMAKE_INSTALL_RPATH_USE_LINK_PATH in the main
+#CMakeLists.txt)
 

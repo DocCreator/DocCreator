@@ -29,16 +29,20 @@ IF(_python_tests_missing)
     COMMAND ${CMAKE_COMMAND} -E echo "SKIPPED: ${_python_tests_missing}")
   SET_TESTS_PROPERTIES(testDegradationsPython PROPERTIES
     SKIP_REGULAR_EXPRESSION "SKIPPED:")
+  doccreator_test_properties(testDegradationsPython python)
   RETURN()
 ENDIF()
 
+#B: pytest wrote its cache (.pytest_cache), and python the bytecode of the
+# tests (__pycache__), next to them, in the source tree: neither is written
 ADD_TEST(NAME testDegradationsPython
-  COMMAND ${Python_EXECUTABLE} -m pytest -q --no-header
+  COMMAND ${Python_EXECUTABLE} -m pytest -q --no-header -p no:cacheprovider
           ${CMAKE_CURRENT_SOURCE_DIR}/test_degradations.py)
 
 #the module is named DocCreatorPy.cpython-*.so and sits next to its target
 SET_TESTS_PROPERTIES(testDegradationsPython PROPERTIES
-  ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:DocCreatorPy>"
+  ENVIRONMENT "PYTHONPATH=$<TARGET_FILE_DIR:DocCreatorPy>;PYTHONDONTWRITEBYTECODE=1"
   )
+doccreator_test_properties(testDegradationsPython python)
 
 MESSAGE(STATUS "Python tests ENABLED")

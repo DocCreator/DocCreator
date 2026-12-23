@@ -154,33 +154,51 @@ SET(
 
 
 ADD_LIBRARY(DocCreatorFramework STATIC ${DocCreatorFramework_sources} ${MOC})
-TARGET_INCLUDE_DIRECTORIES(DocCreatorFramework PUBLIC src)
+#the name a project that uses the installed package links to
+ADD_LIBRARY(DocCreator::Framework ALIAS DocCreatorFramework)
+TARGET_INCLUDE_DIRECTORIES(DocCreatorFramework PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+  $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/DocCreatorFramework>)
 TARGET_COMPILE_OPTIONS(DocCreatorFramework PRIVATE ${WARNING_FLAGS})
-TARGET_LINK_LIBRARIES(DocCreatorFramework ${QT_LIBRARIES} ${ThirdParty_LIBS} DocCreatorDegradations)
+#B: was ${QT_LIBRARIES}, every module of the application (Widgets, OpenGL,
+# Network...): the framework uses QtCore and QtGui (QImage) only, which the
+# installed package then needs alone
+TARGET_LINK_LIBRARIES(DocCreatorFramework
+  Qt${QT_VERSION_MAJOR}::Core Qt${QT_VERSION_MAJOR}::Gui ${ThirdParty_LIBS} DocCreatorDegradations)
 SET_TARGET_PROPERTIES(DocCreatorFramework PROPERTIES
   CXX_STANDARD 17
   CXX_STANDARD_REQUIRED YES
   CXX_EXTENSIONS NO
+  EXPORT_NAME Framework
   )
 
 
 
 
-INSTALL(FILES ${headers_global} DESTINATION include/DocCreatorFramework)
-INSTALL(FILES ${headers_context} DESTINATION include/DocCreatorFramework/context)
-INSTALL(FILES ${headers_core} DESTINATION include/DocCreatorFramework/core)
-INSTALL(FILES ${headers_iomanager} DESTINATION include/DocCreatorFramework/iomanager)
-INSTALL(FILES ${headers_models} DESTINATION include/DocCreatorFramework/models)
-INSTALL(FILES ${headers_models_doc} DESTINATION include/DocCreatorFramework/models/doc)
-INSTALL(FILES ${headers_mvc} DESTINATION include/DocCreatorFramework/mvc)
-INSTALL(FILES ${headers_patterns} DESTINATION include/DocCreatorFramework/patterns)
+#Installed in the component Framework, with its own CMake targets
+#(DocCreatorFrameworkTargets, cf the main CMakeLists.txt): a project uses it
+#with find_package(DocCreator COMPONENTS Framework), and links to
+#DocCreator::Framework.
+#B: it was installed in lib and include, the degradation library in
+#CMAKE_INSTALL_LIBDIR and CMAKE_INSTALL_INCLUDEDIR (lib64 on some systems),
+#and was not exported: nothing told a project where its headers were, nor
+#what it needs.
+SET(_framework_include ${CMAKE_INSTALL_INCLUDEDIR}/DocCreatorFramework)
+INSTALL(FILES ${headers_global} DESTINATION ${_framework_include} COMPONENT Framework)
+INSTALL(FILES ${headers_context} DESTINATION ${_framework_include}/context COMPONENT Framework)
+INSTALL(FILES ${headers_core} DESTINATION ${_framework_include}/core COMPONENT Framework)
+INSTALL(FILES ${headers_iomanager} DESTINATION ${_framework_include}/iomanager COMPONENT Framework)
+INSTALL(FILES ${headers_models} DESTINATION ${_framework_include}/models COMPONENT Framework)
+INSTALL(FILES ${headers_models_doc} DESTINATION ${_framework_include}/models/doc COMPONENT Framework)
+INSTALL(FILES ${headers_mvc} DESTINATION ${_framework_include}/mvc COMPONENT Framework)
+INSTALL(FILES ${headers_patterns} DESTINATION ${_framework_include}/patterns COMPONENT Framework)
 #B: was ${Utils_headers}, an undefined variable: no header of Utils was installed
-INSTALL(FILES ${headers_utils} DESTINATION include/DocCreatorFramework/Utils)
+INSTALL(FILES ${headers_utils} DESTINATION ${_framework_include}/Utils COMPONENT Framework)
 
 INSTALL(TARGETS DocCreatorFramework
-        #FRAMEWORK DESTINATION /Library/Frameworks
-        RUNTIME DESTINATION bin
-        LIBRARY DESTINATION lib
-        ARCHIVE DESTINATION lib
+        EXPORT DocCreatorFrameworkTargets
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} COMPONENT Framework
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Framework
+        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} COMPONENT Framework
 )
 

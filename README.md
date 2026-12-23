@@ -112,7 +112,7 @@ To build the python bindings (`-DBUILD_PYTHON_WRAPPER=ON`) and run their tests, 
 python3 -m venv <VENV>
 <VENV>/bin/pip install numpy pytest build setuptools wheel
 ```
-and pass `-DPython_EXECUTABLE=<VENV>/bin/python` to cmake.
+and pass `-DPython_EXECUTABLE=<VENV>/bin/python` to cmake. (With `-c wrapper/python/build-constraints.txt`, pip installs the versions the wheels are built with.)
 
 
 ### Qt
@@ -337,6 +337,8 @@ When configuring DocCreator with cmake, you can pass the option -DBUILD_OTHER_PR
 
 When configuring DocCreator with cmake, you can pass the option -DBUILD_TESTING=ON to cmake. It will be build degradations unit tests.
 
+`ctest` runs them. Each one has a label, the name of its directory in tests/ in lower case (`ctest -L io` runs those of tests/IO), and a time limit, 600 s by default (`-DDOCCREATOR_TEST_TIMEOUT=<seconds>`). The test programs write their files in a directory of their own, made in the temporary directory of the system, and removed when they end.
+
 #### -DBUILD_PYTHON_WRAPPER=ON
 
 Builds the python module of the degradation library, and its wheel (cf wrapper/python/README.md, and wrapper/python/BUILD.txt for the manylinux wheels). It needs python 3 with numpy, build, setuptools and wheel; pass `-DPython_EXECUTABLE=<python>` to choose the interpreter.
@@ -347,7 +349,7 @@ By default, Qt 6 is used when it is found (and then all of its modules must be t
 
 #### -DBUILD_TESSERACT=ON
 
-Builds leptonica and tesseract from their sources (cloned at the configuration), even when they are installed. They are built from sources anyway when they are not found, with the tesseract models downloaded in thirdparty/tessdata.
+Builds leptonica and tesseract from their sources (cloned at the configuration), even when they are installed. They are built from sources anyway when they are not found, with the tesseract models downloaded in the tessdata directory of the build directory.
 
 #### -DSANITIZER=address, undefined, address+undefined, thread or leak
 

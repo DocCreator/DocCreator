@@ -37,10 +37,12 @@ OPENCV_VERSION=5.0.0
 #SHA256 of ${OPENCV_VERSION}.tar.gz: change it when the version changes
 OPENCV_SHA256=b0528f5a1d379d59d4701cb28c36e22214cc51cf64594e5b56f2d3e6c0233095
 JOBS=$(nproc)
+#the versions of the tools (pip install -c)
+CONSTRAINTS="${SRC_DIR}/wrapper/python/build-constraints.txt"
 
 ### tools: cmake and ninja of a recent python of the container
 TOOLS_PY=$(ls -d /opt/python/cp3*-cp3* | grep -v 't$' | sort -V | tail -1)/bin/python
-"${TOOLS_PY}" -m pip install --upgrade cmake ninja
+"${TOOLS_PY}" -m pip install -c "${CONSTRAINTS}" cmake ninja
 export PATH="$(dirname "${TOOLS_PY}"):${PATH}"
 
 ### OSMesa, from the distribution of the container
@@ -99,8 +101,8 @@ for PYTAG in ${PYTHON_VERSIONS} ; do
     VENV="${BUILD_ROOT_DIR}/venv_${PYTAG}"
     rm -rf "${VENV}"
     "${PYBIN}/python" -m venv "${VENV}"
-    "${VENV}/bin/python" -m pip install --upgrade pip
-    "${VENV}/bin/python" -m pip install numpy build setuptools wheel pytest
+    "${VENV}/bin/python" -m pip install -c "${CONSTRAINTS}" --upgrade pip
+    "${VENV}/bin/python" -m pip install -c "${CONSTRAINTS}" numpy build setuptools wheel pytest
 
     BUILD_DIR="${BUILD_ROOT_DIR}/build_${PYTAG}"
     rm -rf "${BUILD_DIR}"
@@ -117,7 +119,8 @@ for PYTAG in ${PYTHON_VERSIONS} ; do
 
     #the repaired wheel must import and pass the tests, out of the build tree
     "${VENV}/bin/python" -m pip install "${BUILD_DIR}"/wheelhouse/*.whl
-    (cd /tmp && "${VENV}/bin/python" -m pytest -q "${SRC_DIR}/tests/python")
+    #(no cache, nor bytecode, written next to the tests, in the sources)
+    (cd /tmp && PYTHONDONTWRITEBYTECODE=1 "${VENV}/bin/python" -m pytest -q -p no:cacheprovider "${SRC_DIR}/tests/python")
 
     cp "${BUILD_DIR}"/wheelhouse/*.whl "${WHEELS_DIR}/"
 done

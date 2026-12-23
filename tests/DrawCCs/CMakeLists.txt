@@ -4,4 +4,4 @@ set_target_properties(testDrawCCs PROPERTIES CXX_STANDARD 17
   CXX_STANDARD_REQUIRED YES
   CXX_EXTENSIONS NO
   )
-add_test(testDrawCCs testDrawCCs)
+doccreator_add_test(testDrawCCs drawccs)

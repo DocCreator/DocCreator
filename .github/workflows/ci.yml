@@ -155,7 +155,7 @@ jobs:
         if: ${{ !contains(matrix.cmake, 'BUILD_ONLY_DEGRADATIONS=ON') }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: thirdparty/tessdata
+          path: build/tessdata
           key: tessdata-${{ hashFiles('software/DocCreator/CMakeLists.txt') }}
 
       - name: Configure
@@ -340,7 +340,7 @@ jobs:
         if: ${{ !contains(matrix.cmake, 'BUILD_ONLY_DEGRADATIONS=ON') }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: thirdparty/tessdata
+          path: build/tessdata
           key: tessdata-${{ hashFiles('software/DocCreator/CMakeLists.txt') }}
 
       - name: Configure with Ninja
@@ -556,7 +556,7 @@ jobs:
           python-version: '3.13'
 
       - name: Install the python packages
-        run: python -m pip install numpy pytest build setuptools wheel delvewheel
+        run: python -m pip install -c wrapper/python/build-constraints.txt numpy pytest build setuptools wheel delvewheel
 
       # cf. the action: ilammy/msvc-dev-cmd ran on Node.js 20
       - name: Set up the MSVC environment
@@ -588,7 +588,8 @@ jobs:
           # out of the build tree, and without OpenCV on the PATH
           Push-Location $env:RUNNER_TEMP
           $env:PATH = ($env:PATH -split ';' | Where-Object { $_ -ne $env:OPENCV_BIN }) -join ';'
-          python -m pytest -q "$env:GITHUB_WORKSPACE\tests\python"
+          $env:PYTHONDONTWRITEBYTECODE = '1'
+          python -m pytest -q -p no:cacheprovider "$env:GITHUB_WORKSPACE\tests\python"
           $status = $LASTEXITCODE
           Pop-Location
           if ($status) { throw "the tests of the wheel failed" }
@@ -717,14 +718,14 @@ jobs:
       - name: Install the python packages
         if: ${{ matrix.python }}
         run: |
-          python -m pip install numpy pytest build setuptools wheel
+          python -m pip install -c wrapper/python/build-constraints.txt numpy pytest build setuptools wheel
           echo "PYTHON_CMAKE=-DPython_EXECUTABLE=$(which python)" >> "$GITHUB_ENV"
 
       - name: Cache the tesseract models
         if: ${{ !contains(matrix.cmake, 'BUILD_ONLY_DEGRADATIONS=ON') }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: thirdparty/tessdata
+          path: build/tessdata
           key: tessdata-${{ hashFiles('software/DocCreator/CMakeLists.txt') }}
 
       - name: Configure

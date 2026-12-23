@@ -53,7 +53,8 @@ SET_TARGET_PROPERTIES(${LIB_NAME} PROPERTIES
   )
 
 
-INSTALL(FILES ${Lipsum4Qt_headers} DESTINATION include/${LIB_NAME})
+#B: its headers were installed, and not the library: they were of no use.
+#It is a part of the application, linked statically, and installs nothing.
 
 
 # INSTALL(TARGETS ${LIB_NAME}

@@ -39,6 +39,22 @@ SET(CMAKE_CXX_EXTENSIONS OFF)
 # note: it is planned that a future version of CMake will enable this by default
 SET(CMAKE_MACOSX_RPATH 1)
 
+#The installed programs find the shared libraries they use (Qt, OpenCV,
+#tesseract...) where the build found them, when that is not a directory of
+#the system: they run where they are installed, on the machine of the build.
+#The libraries of DocCreator are static: none is installed for them to find.
+#A copy for another machine is made by the bundlers (bundlers/, windeployqt,
+#the flatpak, the wheels), which give it the libraries and set the paths to
+#them. A packager whose libraries are elsewhere sets it OFF.
+#B: each program had its own install RPATH: @loader_path/../lib, where
+# nothing is installed, and which Linux does not know ($ORIGIN there); the
+# one of DocCreator also listed two variables that were never set, before
+# they were set. DocCreatorMakeFont, which had only it, did not start once
+# installed (it did not find Qt).
+IF(NOT DEFINED CMAKE_INSTALL_RPATH_USE_LINK_PATH)
+  SET(CMAKE_INSTALL_RPATH_USE_LINK_PATH ON)
+ENDIF()
+
 
 
 #B: the version was written a second time here (1.2, while the project
@@ -376,6 +392,8 @@ endif (BUILD_FUZZERS)
 # this tree can, once "make install" has run:
 #   find_package(DocCreator REQUIRED COMPONENTS Degradations)
 #   target_link_libraries(myprog PRIVATE DocCreator::Degradations)
+# and of the framework, when it is built (component Framework, target
+# DocCreator::Framework).
 # The 3D distortion with OSMesa needs libraries that are not installed: the
 # package is not made then.
 IF(BUILD_WITH_OSMESA)
@@ -387,6 +405,12 @@ ELSE()
     NAMESPACE DocCreator::
     DESTINATION ${DOCCREATOR_INSTALL_CMAKEDIR}
     COMPONENT Degradations)
+  IF(TARGET DocCreatorFramework)
+    INSTALL(EXPORT DocCreatorFrameworkTargets
+      NAMESPACE DocCreator::
+      DESTINATION ${DOCCREATOR_INSTALL_CMAKEDIR}
+      COMPONENT Framework)
+  ENDIF()
   CONFIGURE_PACKAGE_CONFIG_FILE(${PROJECT_SOURCE_DIR}/cmake/DocCreatorConfig.cmake.in
     ${PROJECT_BINARY_DIR}/DocCreatorConfig.cmake
     INSTALL_DESTINATION ${DOCCREATOR_INSTALL_CMAKEDIR})

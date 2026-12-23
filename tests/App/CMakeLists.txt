@@ -13,11 +13,12 @@ set_target_properties(testApp PROPERTIES CXX_STANDARD 17
   CXX_STANDARD_REQUIRED YES
   CXX_EXTENSIONS NO
   )
-#the language models configure downloads, when tesseract is built
-target_compile_definitions(testApp PRIVATE TESSDATA_TEST_DIR="${CMAKE_SOURCE_DIR}/thirdparty/tessdata")
+#the language models of tesseract: those configure downloads when it is
+#built, those found with it otherwise
+target_compile_definitions(testApp PRIVATE TESSDATA_TEST_DIR="${DOCCREATOR_TESSDATA_DIR}")
 #the data of the sources (hole patterns...)
 target_compile_definitions(testApp PRIVATE DATA_TEST_DIR="${CMAKE_SOURCE_DIR}/data")
-add_test(testApp testApp)
+doccreator_add_test(testApp app)
 #no display is needed, and fonts are given (cf DOCCREATOR_TEST_GUI_ENVIRONMENT
 #in tests/CMakeLists.txt)
 set_tests_properties(testApp PROPERTIES ENVIRONMENT "${DOCCREATOR_TEST_GUI_ENVIRONMENT}")

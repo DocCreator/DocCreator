@@ -19,5 +19,5 @@ FOREACH(FILE ${TESTS_IO_SRC})
     CXX_STANDARD_REQUIRED YES
     CXX_EXTENSIONS NO
     )
-  add_test(${TRGT} ${TRGT})
+  doccreator_add_test(${TRGT} io)
 ENDFOREACH(FILE)

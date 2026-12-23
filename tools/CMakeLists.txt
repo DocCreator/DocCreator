@@ -19,9 +19,9 @@ IF(BUILD_OTHER_PROGS)
       CXX_EXTENSIONS NO
       )
     TARGET_LINK_LIBRARIES(DocCreatorDegradator DocCreatorDegradations)
-    #B: the installed program had no RPATH: it did not find the shared
-    # libraries it links (OpenCV, OSMesa) out of the build tree
-    SET_TARGET_PROPERTIES(DocCreatorDegradator PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
+    #(its install RPATH, with which it finds the shared libraries it links,
+    #OpenCV, OSMesa: cf CMAKE_INSTALL_RPATH_USE_LINK_PATH in the main
+    #CMakeLists.txt)
     #B: the 3D distortion step tests this macro, which was never defined:
     # it was off even when DocCreator is built with OSMesa
     IF(BUILD_WITH_OSMESA)

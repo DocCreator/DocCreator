@@ -61,7 +61,11 @@ IF(BUILD_TESSERACT)
 
   INCLUDE(DownloadVerified)
 
-  SET(TESSDATA_DST "${CMAKE_SOURCE_DIR}/thirdparty/tessdata")
+  #B: they were downloaded into the source tree (thirdparty/tessdata), which
+  # a configuration should not write to: they are in the build tree. The
+  # program run from it finds them there (cf DOCCREATOR_BUILD_TESSDATA_PARENT
+  # below).
+  SET(TESSDATA_DST "${CMAKE_BINARY_DIR}/tessdata")
   #The commit is pinned, and not "main", so that the models we check the
   #SHA256 of are the ones that are downloaded.
   SET(TESSDATA_COMMIT "e12c65a915945e4c28e237a9b52bc4a8f39a0cec")
@@ -280,6 +284,13 @@ IF(BUILD_TESSERACT)
 
   set(Tesseract_TESSDATA_PARENT_DIR "") #empty to be found dynamically
 
+ENDIF()
+
+#The directory of the models of tesseract, for the tests (tests/App)
+IF(BUILD_TESSERACT)
+  SET(DOCCREATOR_TESSDATA_DIR "${TESSDATA_DST}" CACHE INTERNAL "")
+ELSE()
+  SET(DOCCREATOR_TESSDATA_DIR "${Tesseract_TESSDATA_PARENT_DIR}/tessdata" CACHE INTERNAL "")
 ENDIF()
 
 SET(Tesseract_LIBRARIES "${Tesseract_LIBRARIES};${Lept_LIBRARIES}")
@@ -593,6 +604,13 @@ ADD_LIBRARY(${APPLIBNAME} STATIC ${DocCreator_sources} ${DocCreator_headers})
 TARGET_INCLUDE_DIRECTORIES(${APPLIBNAME} PUBLIC ${FRAMEWORK_INCLUDE_DIRS} ${DOC3D_INCLUDE_DIRS} $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src/GenerateDocument> ${CMAKE_BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR} ${Lept_INCLUDE_DIRS} ${Tesseract_INCLUDE_DIRS})
 TARGET_LINK_LIBRARIES(${APPLIBNAME} PUBLIC ${EXTRA_LIBS} ${LIBNAME})
 TARGET_COMPILE_OPTIONS(${APPLIBNAME} PRIVATE ${WARNING_FLAGS})
+#the models of tesseract downloaded in the build tree, which the program run
+#from it uses when there are none next to its data (cf
+#DocCreator::getTessdataParentDir())
+IF(BUILD_TESSERACT)
+  TARGET_COMPILE_DEFINITIONS(${APPLIBNAME} PRIVATE
+    DOCCREATOR_BUILD_TESSDATA_PARENT="${CMAKE_BINARY_DIR}")
+ENDIF()
 SET_TARGET_PROPERTIES(${APPLIBNAME} PROPERTIES
   CXX_STANDARD 17
   CXX_STANDARD_REQUIRED YES
@@ -603,7 +621,6 @@ IF(BUILD_TESSERACT)
 ENDIF(BUILD_TESSERACT)
 
 ADD_EXECUTABLE(${PROGNAME} src/main.cpp ${DocCreator_rcs} ${WIN_RESOURCE_FILE})
-SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES INSTALL_RPATH "${PROG_RPATH}")
 TARGET_COMPILE_OPTIONS(${PROGNAME} PRIVATE ${WARNING_FLAGS})
 #for --version (cf main.cpp)
 TARGET_COMPILE_DEFINITIONS(${PROGNAME} PRIVATE DOCCREATOR_VERSION="${DocCreator_VERSION}")
@@ -619,27 +636,9 @@ TARGET_LINK_LIBRARIES(${PROGNAME} ${APPLIBNAME})
 #TARGET_LINK_LIBRARIES(${PROGNAME} ${ALL_LIBS})
 
 
-# the install RPATH for bar to find foo in the install tree.
-# if the install RPATH is not provided, the install bar will have none
-#SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES INSTALL_RPATH "@loader_path/../lib")
-
-
-set(PROG_RPATH "@loader_path/../lib") #B: necessary as we install libs (LipsumQt, framework, doc3D) in ../lib directory [Non-bundle case]
-set(PROG_RPATH "${PROG_RPATH};${LEPTONICA_INSTALL_PATH};${TESSERACT_INSTALL_PATH}") #B: added to be able to launch app without install
-#message("PROG_RPATH=${PROG_RPATH}")
-SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES INSTALL_RPATH "${PROG_RPATH}")
-#Qt and OpenCV libs are marked @rpath in exe: the directories of the
-#linked libraries are added to the install RPATH. (The Qt directory was
-#computed from the location of QtCore, which is two directories deeper in
-#a Qt 6 framework than in a Qt 5 one.)
-SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES INSTALL_RPATH_USE_LINK_PATH TRUE)
-
-
-#GET_TARGET_PROPERTY(CURRENT_INSTALL_RPATHS ${PROGNAME} INSTALL_RPATH)
-#message("DEBUG ======= CURRENT_INSTALL_RPATHS=${CURRENT_INSTALL_RPATHS}")
-#SET_TARGET_PROPERTIES(${PROGNAME} PROPERTIES INSTALL_RPATH "${CURRENT_INSTALL_RPATHS};${LEPTONICA_INSTALL_PATH};${TESSERACT_INSTALL_PATH}")
-#GET_TARGET_PROPERTY(CURRENT_INSTALL_RPATHS2 ${PROGNAME} INSTALL_RPATH)
-#message("DEBUG ======= CURRENT_INSTALL_RPATHS2=${CURRENT_INSTALL_RPATHS2}")
+#Its install RPATH: the directories of the shared libraries it links (Qt,
+#OpenCV marked @rpath in it...), cf CMAKE_INSTALL_RPATH_USE_LINK_PATH in the
+#main CMakeLists.txt.
 
 IF(BUILD_TESSERACT)
   add_dependencies(${PROGNAME} tesseractLib)  #B: to be able to compile with "make -j 9"
@@ -647,6 +646,12 @@ ENDIF(BUILD_TESSERACT)
 
 
 
+#The programs are installed in bin, and their data in share/DocCreator, and
+#not in the directories of GNUInstallDirs (CMAKE_INSTALL_BINDIR...), which
+#can be set to others: they find their data relative to themselves, at
+#../share/DocCreator (cf findRelativeDataDir(), and findDataDirectory() of
+#DocCreatorDegradator). The libraries and their headers are in
+#CMAKE_INSTALL_LIBDIR and CMAKE_INSTALL_INCLUDEDIR (cf framework/).
 IF(UNIX)
   install(TARGETS ${PROGNAME} RUNTIME DESTINATION bin)
 ENDIF(UNIX)

@@ -1,0 +1,30 @@
+# The versions of the tools that build and test the wheels of the python
+# module: build_wheels_manylinux.sh, and the jobs of the Windows wheel and of
+# macOS in .github/workflows/ci.yml, which install them with
+#   python -m pip install -c wrapper/python/build-constraints.txt <package>...
+#
+# B: they were not pinned: two builds of the same sources were made with
+# other tools (the latest pip, cmake, ninja, build, setuptools...), and gave
+# other wheels. These are changed here, when a build must use other ones.
+#
+# Python 3.9 has older versions of some of them, the last ones that support
+# it. NumPy is the last one that has wheels for the python: the module
+# targets the API of NumPy 1.19 whatever the NumPy it is built with (cf
+# wrapper/python/CMakeLists.txt), and its tests run with this one.
+
+pip==26.3.1 ; python_version >= "3.10"
+pip==26.0.1 ; python_version < "3.10"
+cmake==4.5.1
+ninja==1.13.2
+build==1.6.1 ; python_version >= "3.10"
+build==1.4.4 ; python_version < "3.10"
+setuptools==84.2.1 ; python_version >= "3.10"
+setuptools==82.0.1 ; python_version < "3.10"
+wheel==0.48.0
+pytest==9.2.0 ; python_version >= "3.10"
+pytest==8.4.2 ; python_version < "3.10"
+numpy==2.5.5 ; python_version >= "3.12"
+numpy==2.4.6 ; python_version == "3.11"
+numpy==2.2.6 ; python_version == "3.10"
+numpy==2.0.2 ; python_version < "3.10"
+delvewheel==1.13.4

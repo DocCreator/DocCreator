@@ -6,15 +6,32 @@
 # DocCreator::Degradations is the degradation library: its headers are
 # included as <Degradations/...hpp> (cf. Degradations/Degradations.hpp),
 # it needs C++17, and it brings OpenCV with it.
+#
+# DocCreator::Framework, of the component Framework, is the framework of
+# the application (the documents, the fonts, their files...), when it was
+# built: its headers are included as <models/doc/document.h>..., and it
+# brings Qt (Core and Gui) and the degradation library with it. It is only
+# looked for when it is asked for, so that a project that uses the
+# degradations does not need Qt.
 
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
-find_dependency(OpenCV COMPONENTS @DOCCREATOR_OPENCV_COMPONENTS@)
+#B: any version of OpenCV was accepted, while the libraries are built with
+# one: one of the same major version is needed, and not older (cf. the
+# OpenCVConfig-version.cmake of OpenCV)
+find_dependency(OpenCV @OpenCV_VERSION@ COMPONENTS @DOCCREATOR_OPENCV_COMPONENTS@)
 
 include("${CMAKE_CURRENT_LIST_DIR}/DocCreatorTargets.cmake")
 
 #the components this package provides
 set(DocCreator_Degradations_FOUND TRUE)
+set(DocCreator_Framework_FOUND FALSE)
+if("Framework" IN_LIST DocCreator_FIND_COMPONENTS
+   AND EXISTS "${CMAKE_CURRENT_LIST_DIR}/DocCreatorFrameworkTargets.cmake")
+  find_dependency(Qt@QT_VERSION_MAJOR@ COMPONENTS Core Gui)
+  include("${CMAKE_CURRENT_LIST_DIR}/DocCreatorFrameworkTargets.cmake")
+  set(DocCreator_Framework_FOUND TRUE)
+endif()
 
 check_required_components(DocCreator)

@@ -18,7 +18,7 @@ FOREACH(FILE ${TESTS_MESH_SRC})
     CXX_STANDARD_REQUIRED YES
     CXX_EXTENSIONS NO
     )
-  add_test(${TRGT} ${TRGT})
+  doccreator_add_test(${TRGT} mesh)
 ENDFOREACH(FILE)
 #brs.cpp in each variant of the BRS format (cf brs.cpp): the library has
 #the default one only, and the others were not even compiled
@@ -41,7 +41,7 @@ FOREACH(_variant default noLZHAM noIndexCompression noLZHAMnoIndexCompression)
     CXX_STANDARD_REQUIRED YES
     CXX_EXTENSIONS NO
     )
-  add_test(${TRGT} ${TRGT})
+  doccreator_add_test(${TRGT} mesh)
 ENDFOREACH()
 
 #the check of the edges was quadratic: 16 s for 180,000 triangles, much

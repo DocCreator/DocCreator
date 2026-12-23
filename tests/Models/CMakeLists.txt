@@ -17,7 +17,7 @@ FOREACH(FILE ${TESTS_MODELS_SRC})
     CXX_STANDARD_REQUIRED YES
     CXX_EXTENSIONS NO
     )
-  add_test(${TRGT} ${TRGT})
+  doccreator_add_test(${TRGT} models)
 ENDFOREACH(FILE)
 
 target_compile_definitions(testContexts PRIVATE FONTS_DIR="${CMAKE_SOURCE_DIR}/data/font")

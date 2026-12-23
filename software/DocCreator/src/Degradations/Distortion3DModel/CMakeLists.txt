@@ -159,9 +159,6 @@ SET_TARGET_PROPERTIES(${PROJECT_NAME} PROPERTIES
 
 
 
-# the install RPATH for bar to find foo in the install tree.
-# if the install RPATH is not provided, the install bar will have none
-SET_TARGET_PROPERTIES(${PROJECT_NAME} PROPERTIES INSTALL_RPATH "@loader_path/../lib")
 
 
 SET(DOC3D_LIBRARIES_LOCAL "${PROJECT_NAME};${DOC3D_AUX_LIBRARIES}")

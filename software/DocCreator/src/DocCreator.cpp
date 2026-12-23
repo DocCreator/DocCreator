@@ -1875,16 +1875,20 @@ DocCreator::getTessdataParentDir() const
       d = dir.absolutePath();
       const bool ok2 = dir.cd("tessdata");
       //if ok2, tessdata is at same level than data/ (thus with same parent directory)
-      if (! ok2) {
-	const bool ok3 = dir.cd("thirdparty");
-	if (ok3) {
-	  d = dir.absolutePath();
-	  const bool ok4 = dir.cd("tessdata");
-	  //if ok4, tessdata is in thirdparty/ at same level than data/
-	  if ( ! ok4)
-	    d = "";
-	}
+#ifdef DOCCREATOR_BUILD_TESSDATA_PARENT
+      /*
+        B: the models were looked for in thirdparty/ next to data/, where
+        configure downloaded them in the source tree. They are in the build
+        tree: the program run from it finds them there (the directory does
+        not exist where the program is installed on another machine).
+      */
+      if (! ok2 &&
+          QDir(QStringLiteral(DOCCREATOR_BUILD_TESSDATA_PARENT "/tessdata")).exists()) {
+        d = QStringLiteral(DOCCREATOR_BUILD_TESSDATA_PARENT);
       }
+#else
+      (void)ok2;
+#endif
     }
 
   }

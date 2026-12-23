@@ -105,6 +105,10 @@ IF(BUILD_TESTING)
       COMMAND fuzz_${_target} -runs=0 -max_len=${FUZZ_MAX_LEN}
               ${CMAKE_CURRENT_BINARY_DIR}/seeds_${_target}
       WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    #the time limit and the label of the tests (cf tests/CMakeLists.txt)
+    IF(COMMAND doccreator_test_properties)
+      doccreator_test_properties(fuzzSeeds_${_target} fuzz)
+    ENDIF()
   ENDFOREACH()
 ENDIF()
 
