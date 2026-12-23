@@ -246,12 +246,25 @@ jobs:
     name: manylinux wheel
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    env:
+      MANYLINUX_IMAGE: quay.io/pypa/manylinux_2_28_x86_64@sha256:70ef1f19865cfe172f19bc340a8937d119f29a00822803ae3f1880a6e5ae4de7
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # The OpenCV that the script builds, which it does not build again
+      # when it finds it: neither its download from GitHub, which can be
+      # refused (429), nor its build at each run. The key changes with the
+      # script, where its version and options are, and with the image.
+      - name: Cache OpenCV
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: BUILD_PYTHON/opencv-install
+          key: opencv-manylinux-${{ hashFiles('wrapper/python/build_wheels_manylinux.sh') }}-${{ env.MANYLINUX_IMAGE }}
+
       - name: Build, repair and test the wheel
         run: >-
           docker run --rm -e PYTHON_VERSIONS=cp312-cp312 -v "$PWD":/io
-          quay.io/pypa/manylinux_2_28_x86_64@sha256:70ef1f19865cfe172f19bc340a8937d119f29a00822803ae3f1880a6e5ae4de7
+          "$MANYLINUX_IMAGE"
           /io/wrapper/python/build_wheels_manylinux.sh
       - name: Upload the wheel
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -683,7 +696,9 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/opencv-src"
           cd "$RUNNER_TEMP/opencv-src"
-          # -f and --retry: as in wrapper/python/build_wheels_manylinux.sh
+          # -f: an HTTP error fails; --retry: the transient errors, a 429
+          # (Too Many Requests) too with the curl of macOS (the one of
+          # manylinux_2_28 does not, see build_wheels_manylinux.sh)
           curl -fsSL --retry 5 --retry-delay 10 --retry-connrefused -o opencv.tar.gz \
             "https://github.com/opencv/opencv/archive/refs/tags/$OPENCV_VERSION.tar.gz"
           echo "$OPENCV_SHA256  opencv.tar.gz" | shasum -a 256 -c - || {

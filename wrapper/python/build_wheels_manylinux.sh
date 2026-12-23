@@ -50,14 +50,36 @@ if [ "${WITH_OSMESA}" = "ON" ] ; then
     dnf install -y mesa-libOSMesa-devel
 fi
 
+### download URL FILE: fails on an HTTP error, instead of saving its page
+#B: GitHub's archives sometimes fail transiently (a CI run failed the SHA256
+#check, although the SHA256 was the right one) or are refused with a 429
+#(Too Many Requests), which the curl of manylinux_2_28 (7.61) does not
+#retry: its --retry handles the network errors and the 5xx, and this loop
+#retries the 429 and the 5xx again, after longer waits.
+download() {
+    local attempt code
+    for attempt in 1 2 3 4 5 6 ; do
+        code=$(curl -sSL --retry 3 --retry-delay 10 --retry-connrefused \
+            -w '%{http_code}' -o "$2" "$1") || code=000
+        case "${code}" in
+            200) return 0 ;;
+            429|5??|000) ;;
+            *) break ;;
+        esac
+        [ "${attempt}" -lt 6 ] || break
+        echo "$1: HTTP ${code}, new try in $((attempt * 60)) s" >&2
+        sleep $((attempt * 60))
+    done
+    echo "$1: download failed (HTTP ${code})" >&2
+    rm -f "$2"
+    return 1
+}
+
 ### OpenCV, the modules the degradations use
 OPENCV_PREFIX="${BUILD_ROOT_DIR}/opencv-install"
 if [ ! -f "${OPENCV_PREFIX}/.built" ] ; then
-    #-f: an HTTP error fails, instead of saving its page to check; --retry:
-    #GitHub's archives sometimes fail transiently (a CI run failed the check
-    #below, although the SHA256 is the right one)
-    curl -fsSL --retry 5 --retry-delay 10 --retry-connrefused -o opencv.tar.gz \
-        "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz"
+    download "https://github.com/opencv/opencv/archive/refs/tags/${OPENCV_VERSION}.tar.gz" \
+        opencv.tar.gz
     echo "${OPENCV_SHA256}  opencv.tar.gz" | sha256sum -c - || {
         echo "opencv.tar.gz: $(wc -c < opencv.tar.gz) bytes, SHA256 $(sha256sum < opencv.tar.gz)" >&2
         exit 1
