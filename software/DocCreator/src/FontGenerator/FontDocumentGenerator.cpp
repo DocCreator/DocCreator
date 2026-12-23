@@ -2,6 +2,8 @@
 
 #include <iostream>
 
+#include <QtAlgorithms> //qDeleteAll
+
 #include "Document/DocumentController.hpp"
 #include "Utils/FontUtils.hpp" //computeBestLineSpacing
 #include "context/fontcontext.h"
@@ -15,15 +17,20 @@
 /*
   Remove all pages (and thus paragraphs) from document @a doc,
   and add a new empty page.
+  @return the pages removed, which the caller deletes once the views are
+  redrawn without them.
+  B: they were removed, and never deleted (Document::remove() leaves it to
+  the caller): each document of a font leaked the previous one.
 */
-static void
+static QList<Doc::Page *>
 clearDocument(Doc::Document *doc)
 {
-  QList<Doc::Page *> pages = doc->getPages();
+  const QList<Doc::Page *> pages = doc->getPages();
   for (Doc::Page *p : pages)
     doc->remove(p);
 
   doc->add(new Doc::Page(doc));
+  return pages;
 }
 
 /*
@@ -68,7 +75,7 @@ buildDocumentWithWholeFont(DocumentController *ctrl)
     return;
   }
 
-  clearDocument(doc);
+  const QList<Doc::Page *> removedPages = clearDocument(doc);
 
   auto style = new Doc::DocStyle(font->getName(), font->getName());
   doc->addStyle(style);
@@ -100,4 +107,8 @@ buildDocumentWithWholeFont(DocumentController *ctrl)
     }
   }
   ctrl->update(); //redraws the document
+
+  //the views no longer show the pages removed: they are deleted, as
+  //DocumentController::removeCurrentBlock() deletes its block
+  qDeleteAll(removedPages);
 }

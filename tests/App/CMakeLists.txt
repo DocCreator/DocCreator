@@ -18,5 +18,6 @@ target_compile_definitions(testApp PRIVATE TESSDATA_TEST_DIR="${CMAKE_SOURCE_DIR
 #the data of the sources (hole patterns...)
 target_compile_definitions(testApp PRIVATE DATA_TEST_DIR="${CMAKE_SOURCE_DIR}/data")
 add_test(testApp testApp)
-#no display is needed
-set_tests_properties(testApp PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+#no display is needed, and fonts are given (cf DOCCREATOR_TEST_GUI_ENVIRONMENT
+#in tests/CMakeLists.txt)
+set_tests_properties(testApp PROPERTIES ENVIRONMENT "${DOCCREATOR_TEST_GUI_ENVIRONMENT}")

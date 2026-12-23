@@ -24,6 +24,7 @@
 #include <QDialogButtonBox>
 #include <QDoubleSpinBox>
 #include <QFileDialog>
+#include <QFontDatabase>
 #include <QGraphicsScene>
 #include <QGraphicsSceneMouseEvent>
 #include <QHBoxLayout>
@@ -1827,7 +1828,20 @@ namespace {
     QImage text(600, 160, QImage::Format_RGB32);
     text.fill(Qt::white);
     QPainter painter(&text);
+    //a font of text: the one of the application can be one the platform
+    //does not have, then replaced by any one, a font of symbols as well
     QFont font = painter.font();
+    for (const char *family : { "Arial", "Helvetica", "DejaVu Sans", "Liberation Sans" }) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+      const bool installed = QFontDatabase::hasFamily(QString::fromLatin1(family));
+#else
+      const bool installed = QFontDatabase().hasFamily(QString::fromLatin1(family));
+#endif
+      if (installed) {
+        font = QFont(QString::fromLatin1(family));
+        break;
+      }
+    }
     font.setPixelSize(64);
     painter.setFont(font);
     painter.setPen(Qt::black);
@@ -1920,6 +1934,8 @@ TEST_CASE("OCRDialog shows a letter without running the slots of its widgets")
   characters: 210 s for these 1,500 characters (in Release, 5.5 s for
   600), 10 ms now. It is drawn once. The limit leaves room for the slow
   builds.
+  B: the pages it replaced were never deleted: the one added here leaked
+  (LeakSanitizer, on Linux).
 */
 TEST_CASE("The document of a whole font is drawn once")
 {

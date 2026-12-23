@@ -1,4 +1,15 @@
 
+#The environment of the tests of the GUI: no display is needed (offscreen).
+#B: on Windows, the offscreen platform of Qt takes its fonts from the
+#directory fonts of Qt only, which has none: text was drawn with no font
+#(testMakeFont failed, the OCR tests of testApp were skipped). The fonts of
+#the system are given to it.
+SET(DOCCREATOR_TEST_GUI_ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+IF(WIN32 AND DEFINED ENV{WINDIR})
+  FILE(TO_CMAKE_PATH "$ENV{WINDIR}/Fonts" _windows_fonts)
+  LIST(APPEND DOCCREATOR_TEST_GUI_ENVIRONMENT "QT_QPA_FONTDIR=${_windows_fonts}")
+ENDIF()
+
 add_subdirectory(Degradations)
 
 IF(NOT BUILD_ONLY_DEGRADATIONS)

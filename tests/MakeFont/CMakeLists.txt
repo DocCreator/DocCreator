@@ -6,5 +6,6 @@ set_target_properties(testMakeFont PROPERTIES CXX_STANDARD 17
   CXX_EXTENSIONS NO
   )
 add_test(testMakeFont testMakeFont)
-#no display is needed
-set_tests_properties(testMakeFont PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+#no display is needed, and fonts are given (cf DOCCREATOR_TEST_GUI_ENVIRONMENT
+#in tests/CMakeLists.txt)
+set_tests_properties(testMakeFont PROPERTIES ENVIRONMENT "${DOCCREATOR_TEST_GUI_ENVIRONMENT}")

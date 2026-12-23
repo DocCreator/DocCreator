@@ -11,6 +11,7 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QFontDatabase>
 #include <QFontMetrics>
 #include <QLineEdit>
 #include <QMessageBox>
@@ -26,6 +27,31 @@
 #include "models/font.h"
 
 namespace {
+
+  /*
+    @return a font of text of @a pixelSize pixels: the first of common
+    families that is installed, the one of the application otherwise (which
+    can be one the platform does not have, then replaced by any one, a font
+    of symbols as well).
+  */
+  QFont
+  textFont(int pixelSize)
+  {
+    QFont font = QApplication::font();
+    for (const char *family : { "Arial", "Helvetica", "DejaVu Sans", "Liberation Sans" }) {
+#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
+      const bool installed = QFontDatabase::hasFamily(QString::fromLatin1(family));
+#else
+      const bool installed = QFontDatabase().hasFamily(QString::fromLatin1(family));
+#endif
+      if (installed) {
+        font = QFont(QString::fromLatin1(family));
+        break;
+      }
+    }
+    font.setPixelSize(pixelSize);
+    return font;
+  }
 
   //@return the number of pixels of @a img that are not transparent
   int
@@ -64,8 +90,11 @@ TEST_CASE("makeCharacter draws the whole glyph, with the lines of the font")
     left of a 'j'. The box covers the glyph; the left, right and base lines
     keep the spacing of the font.
   */
-  QFont font = QApplication::font();
-  font.setPixelSize(40);
+  const QFont font = textFont(40);
+  //(the platform of Qt must have fonts: cf DOCCREATOR_TEST_GUI_ENVIRONMENT in
+  //tests/CMakeLists.txt for Windows)
+  INFO("font " << font.family().toStdString());
+  REQUIRE(QFontMetrics(font).inFont(QLatin1Char('a')));
   QFont italic = font;
   italic.setItalic(true);
   for (const QFont &f : { font, italic }) {
@@ -101,8 +130,7 @@ TEST_CASE("saveCharactersFromFont writes the characters of its ranges")
 {
   QTemporaryDir dir;
   REQUIRE(dir.isValid());
-  QFont font = QApplication::font();
-  font.setPixelSize(24);
+  const QFont font = textFont(24);
   //(Range(const char *) is of an hexadecimal string: 'A' is "41")
   const RangeVector letters = { Range('a', 'c'), Range("41") };
 
